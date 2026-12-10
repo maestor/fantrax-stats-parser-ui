@@ -1,4 +1,5 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { computed, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { ReportType } from './api.service';
 
@@ -18,6 +19,7 @@ export class SettingsService {
 
   private readonly defaultTeamId = '1';
 
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly settingsState = signal<AppSettings>(this.loadInitialSettings());
   private readonly settingsSignal = this.settingsState.asReadonly();
 
@@ -87,7 +89,7 @@ export class SettingsService {
 
   private loadInitialSettings(): AppSettings {
     try {
-      const stored = localStorage.getItem(this.storageKey);
+      const stored = this.isBrowser ? localStorage.getItem(this.storageKey) : null;
       if (stored) {
         const parsed = JSON.parse(stored) as Partial<AppSettings & { version?: unknown }>;
 
@@ -148,6 +150,8 @@ export class SettingsService {
   }
 
   private persist(settings: AppSettings): void {
+    if (!this.isBrowser) return;
+
     try {
       localStorage.setItem(this.storageKey, JSON.stringify(settings));
     } catch {

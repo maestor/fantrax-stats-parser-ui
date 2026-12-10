@@ -28,7 +28,7 @@
     "e2e:capture-fixtures": "npx tsx e2e/scripts/capture-fixtures.ts"
   },
   "engines": {
-    "node": ">=24.15 <25"
+    "node": "26.x"
   },
   "private": true,
   "dependencies": {
@@ -53,7 +53,7 @@
     "@ngx-translate/http-loader": "^18.1.0",
     "chart.js": "^4.6.3",
     "material-icons": "^1.13.14",
-    "ng2-charts": "^10.0.0",
+    "ng2-charts": "^11.0.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.9.1",
     "zone.js": "^0.16.4"
@@ -64,15 +64,15 @@
     "@angular/compiler-cli": "22.3.3",
     "@playwright/test": "^1.65.2",
     "@testing-library/angular": "^19.6.0",
-    "@testing-library/jest-dom": "^6.9.1",
-    "@types/node": "^24.19.4",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@types/node": "^26.6.11",
     "@typescript-eslint/eslint-plugin": "8.75.0",
     "@typescript-eslint/parser": "8.75.0",
-    "@vitest/coverage-istanbul": "^4.1.8",
+    "@vitest/coverage-istanbul": "^5.1.2",
     "eslint": "^10.16.0",
-    "jsdom": "^28.1.0",
+    "jsdom": "^31.0.1",
     "typescript": "6.0.3",
-    "vitest": "^4.1.8",
+    "vitest": "^5.1.2",
     "vitest-canvas-mock": "^1.2.0"
   }
 }
