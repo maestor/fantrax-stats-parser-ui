@@ -6,6 +6,8 @@
 
 Development uses `src/environments/environment.ts` → `http://localhost:3000`. Production uses `environment.production.ts` → `/api`.
 
+Vercel selects the Node.js version for builds and functions from `engines.node` in [package.json](../package.json).
+
 Vercel rewrites `/api/<path>` to [api/proxy.js](../api/proxy.js), which forwards allowed read endpoints via GET/OPTIONS, injects the server-side API key, strips client Authorization, and suppresses upstream Set-Cookie.
 
 When adding an API endpoint used by the frontend, update the proxy allowlist and cover forwarding in [api/proxy.spec.js](../api/proxy.spec.js). Local development calls the backend directly and E2E API fixtures bypass the proxy. A production `404` with `{"error":"Path not allowed"}` means the proxy rejected the path before contacting the backend; deploy the frontend with the updated allowlist.
@@ -60,6 +62,6 @@ Career-profile requests on Vercel are rewritten to [api/career-page.js](../api/c
 
 ## Local tooling
 
-See [testing](testing.md) for Playwright, fixtures, and local resource rules; [styling](styling.md) for light/dark validation. Node engine requirements live in package.json. An older npm's Node 24 compatibility warning is a known local exception when commands still succeed.
+See [testing](testing.md) for Playwright, fixtures, and local resource rules and [styling](styling.md) for light/dark validation.
 
 Project-local workflow skills are vendored from `maestor/agent-skills`; update from that source instead of copying generic guidance into these docs.

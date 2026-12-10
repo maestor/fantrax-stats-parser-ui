@@ -6,7 +6,7 @@ Angular UI for the [FFHL Stats API](https://github.com/maestor/node-fantrax-stat
 
 ## Quick start
 
-Use Node.js `>=24.15 <25` and start the sibling API on `http://localhost:3000`.
+Use Node.js 26 LTS and start the sibling API on `http://localhost:3000`.
 
 ```sh
 npm install
