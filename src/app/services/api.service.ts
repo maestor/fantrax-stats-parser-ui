@@ -148,62 +148,42 @@ export class ApiService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly API_URL = environment.apiUrl;
 
-  private readonly inFlightRequests = new Map<
-    string,
-    { observable: Observable<unknown>; cacheKeys: Set<string> }
-  >();
+  private readonly inFlightRequests = new Map<string, Observable<unknown>>();
 
   // Fetching available teams
   getTeams(): Observable<Team[]> {
-    return this.handleRequest<Team[]>("teams", "teams");
+    return this.handleRequest<Team[]>("teams");
   }
 
   // Fetch last modified information for the backend data
   getLastModified(): Observable<LastModifiedResponse> {
-    return this.handleRequest<LastModifiedResponse>(
-      "last-modified",
-      "last-modified",
-    );
+    return this.handleRequest<LastModifiedResponse>("last-modified");
   }
 
   // Fetching regular season leaderboard data
   getLeaderboardRegular(): Observable<RegularLeaderboardEntry[]> {
-    return this.handleRequest<RegularLeaderboardEntry[]>(
-      "leaderboard/regular",
-      "leaderboard-regular",
-    );
+    return this.handleRequest<RegularLeaderboardEntry[]>("leaderboard/regular");
   }
 
   // Fetching playoffs leaderboard data
   getLeaderboardPlayoffs(): Observable<PlayoffLeaderboardEntry[]> {
-    return this.handleRequest<PlayoffLeaderboardEntry[]>(
-      "leaderboard/playoffs",
-      "leaderboard-playoffs",
-    );
+    return this.handleRequest<PlayoffLeaderboardEntry[]>("leaderboard/playoffs");
   }
 
   // Fetching transaction leaderboard data
   getLeaderboardTransactions(): Observable<TransactionLeaderboardEntry[]> {
-    return this.handleRequest<TransactionLeaderboardEntry[]>(
-      "leaderboard/transactions",
-      "leaderboard-transactions",
-    );
+    return this.handleRequest<TransactionLeaderboardEntry[]>("leaderboard/transactions");
   }
 
   // Fetching finals leaderboard data
   getLeaderboardFinals(): Observable<FinalsLeaderboardEntry[]> {
-    return this.handleRequest<FinalsLeaderboardEntry[]>(
-      'leaderboard/finals',
-      'leaderboard-finals',
-    );
+    return this.handleRequest<FinalsLeaderboardEntry[]>('leaderboard/finals');
   }
 
   getCategoryDashboard(season?: number): Observable<CategoryDashboardResponse> {
     const queryParams = season === undefined ? undefined : { season: String(season) };
-    const cacheKey = `leaderboard-categories-${season ?? 'latest'}`;
     return this.handleRequest<CategoryDashboardResponse>(
       'leaderboard/categories',
-      cacheKey,
       queryParams,
     );
   }
@@ -215,10 +195,8 @@ export class ApiService {
     startFrom?: number,
   ): Observable<Season[]> {
     const normalizedTeamId = this.normalizeTeamId(teamId);
-    const cacheKey = `seasons-${reportType}${this.teamCacheKeySuffix(normalizedTeamId)}${this.startFromCacheKeySuffix(startFrom)}`;
     return this.handleRequest<Season[]>(
       `seasons/${reportType}`,
-      cacheKey,
       this.queryParams(normalizedTeamId, startFrom),
     );
   }
@@ -228,14 +206,12 @@ export class ApiService {
     const { reportType = "regular", season, teamId, startFrom } = params;
     const normalizedTeamId = this.normalizeTeamId(teamId);
     const startFromForRequest = season ? undefined : startFrom;
-    const cacheKey = `playerStats-${reportType}-${season ?? "combined"}${this.startFromCacheKeySuffix(startFromForRequest)}${this.teamCacheKeySuffix(normalizedTeamId)}`;
     const path = season
       ? `players/season/${reportType}/${season}`
       : `players/combined/${reportType}`;
 
     return this.handleRequest<Player[]>(
       path,
-      cacheKey,
       this.queryParams(normalizedTeamId, startFromForRequest),
     );
   }
@@ -245,30 +221,22 @@ export class ApiService {
     const { reportType = "regular", season, teamId, startFrom } = params;
     const normalizedTeamId = this.normalizeTeamId(teamId);
     const startFromForRequest = season ? undefined : startFrom;
-    const cacheKey = `goalieStats-${reportType}-${season ?? "combined"}${this.startFromCacheKeySuffix(startFromForRequest)}${this.teamCacheKeySuffix(normalizedTeamId)}`;
     const path = season
       ? `goalies/season/${reportType}/${season}`
       : `goalies/combined/${reportType}`;
 
     return this.handleRequest<Goalie[]>(
       path,
-      cacheKey,
       this.queryParams(normalizedTeamId, startFromForRequest),
     );
   }
 
   getCareerPlayers(): Observable<CareerPlayerListItem[]> {
-    return this.handleRequest<CareerPlayerListItem[]>(
-      'career/players',
-      'career-players',
-    );
+    return this.handleRequest<CareerPlayerListItem[]>('career/players');
   }
 
   getCareerGoalies(): Observable<CareerGoalieListItem[]> {
-    return this.handleRequest<CareerGoalieListItem[]>(
-      'career/goalies',
-      'career-goalies',
-    );
+    return this.handleRequest<CareerGoalieListItem[]>('career/goalies');
   }
 
   getCareerHighlights(
@@ -278,7 +246,6 @@ export class ApiService {
   ): Observable<CareerHighlightPage> {
     return this.handleRequest<CareerHighlightPage>(
       `career/highlights/${type}`,
-      `career-highlights-${type}-${skip}-${take}`,
       {
         skip: String(skip),
         take: String(take),
@@ -287,43 +254,36 @@ export class ApiService {
   }
 
   getCareerPlayer(id: string): Observable<CareerPlayerProfile> {
-    return this.handleRequest<CareerPlayerProfile>(`career/player/${encodeURIComponent(id)}`, `career-player-${id}`);
+    return this.handleRequest<CareerPlayerProfile>(`career/player/${encodeURIComponent(id)}`);
   }
 
   getCareerGoalie(id: string): Observable<CareerGoalieProfile> {
-    return this.handleRequest<CareerGoalieProfile>(`career/goalie/${encodeURIComponent(id)}`, `career-goalie-${id}`);
+    return this.handleRequest<CareerGoalieProfile>(`career/goalie/${encodeURIComponent(id)}`);
   }
 
   getCareerHistory(id: string): Observable<CareerHistory> {
-    return this.handleRequest<CareerHistory>(`career/history/${encodeURIComponent(id)}`, `career-history-${id}`);
+    return this.handleRequest<CareerHistory>(`career/history/${encodeURIComponent(id)}`);
   }
 
   getTradeDetail(id: string): Observable<TradeDetail> {
-    return this.handleRequest<TradeDetail>(`transactions/trades/${encodeURIComponent(id)}`, `trade-detail-${id}`);
+    return this.handleRequest<TradeDetail>(`transactions/trades/${encodeURIComponent(id)}`);
   }
 
   getExpansionDrafts(): Observable<ExpansionDraftGroup[]> {
-    return this.handleRequest<ExpansionDraftGroup[]>('draft/expansion', 'draft-expansion');
+    return this.handleRequest<ExpansionDraftGroup[]>('draft/expansion');
   }
 
   getOpeningDrafts(): Observable<OpeningDraftTeamGroup[]> {
-    return this.handleRequest<OpeningDraftTeamGroup[]>(
-      'draft/original',
-      'draft-original',
-    );
+    return this.handleRequest<OpeningDraftTeamGroup[]>('draft/original');
   }
 
   getEntryDrafts(): Observable<EntryDraftTeamGroup[]> {
-    return this.handleRequest<EntryDraftTeamGroup[]>(
-      'draft/entry',
-      'draft-entry',
-    );
+    return this.handleRequest<EntryDraftTeamGroup[]>('draft/entry');
   }
 
   // Helper to get data from cache or make API call
   private handleRequest<T>(
     path: string,
-    cacheKey: string,
     queryParams?: Record<string, string>,
   ): Observable<T> {
     if (!isPlatformBrowser(this.platformId)) {
@@ -331,21 +291,11 @@ export class ApiService {
     }
 
     const requestKey = this.buildRequestKey(path, queryParams);
-    const requestCacheKey = `req:${requestKey}`;
-
-    const cachedByRequest = this.cacheService.get<T>(requestCacheKey);
-    if (cachedByRequest !== null) return of(cachedByRequest);
-
-    const cachedData = this.cacheService.get<T>(cacheKey);
+    const cachedData = this.cacheService.get<T>(requestKey);
     if (cachedData !== null) return of(cachedData);
 
     const existingInFlight = this.inFlightRequests.get(requestKey);
-    if (existingInFlight) {
-      existingInFlight.cacheKeys.add(cacheKey);
-      return existingInFlight.observable as Observable<T>;
-    }
-
-    const cacheKeys = new Set<string>([cacheKey, requestCacheKey]);
+    if (existingInFlight) return existingInFlight as Observable<T>;
 
     const params = queryParams
       ? new HttpParams({ fromObject: queryParams })
@@ -354,17 +304,13 @@ export class ApiService {
     const request$ = this.http
       .get<T>(`${this.API_URL}/${path}`, { params })
       .pipe(
-        tap((data) => {
-          for (const key of cacheKeys) {
-            this.cacheService.set<T>(key, data);
-          }
-        }),
+        tap((data) => this.cacheService.set(requestKey, data)),
         catchError(this.handleError),
         finalize(() => this.inFlightRequests.delete(requestKey)),
         shareReplay({ bufferSize: 1, refCount: false }),
       );
 
-    this.inFlightRequests.set(requestKey, { observable: request$, cacheKeys });
+    this.inFlightRequests.set(requestKey, request$);
     return request$;
   }
 
@@ -402,16 +348,6 @@ export class ApiService {
     }
 
     return Object.keys(params).length > 0 ? params : undefined;
-  }
-
-  private teamCacheKeySuffix(teamId?: string): string {
-    return teamId ? `-team-${teamId}` : "";
-  }
-
-  private startFromCacheKeySuffix(startFrom?: number): string {
-    return startFrom !== undefined && Number.isFinite(startFrom)
-      ? `-startFrom-${startFrom}`
-      : "";
   }
 
   // Error handling function

@@ -4,11 +4,9 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiRequestError, ApiService } from './api.service';
-import { CacheService } from './cache.service';
 
 describe('ApiService', () => {
   let service: ApiService;
-  let cache: CacheService;
   let httpMock: HttpTestingController;
 
   beforeEach(() => {
@@ -17,19 +15,15 @@ describe('ApiService', () => {
         provideHttpClient(withXhr(), withInterceptorsFromDi()),
         provideHttpClientTesting(),
         ApiService,
-        CacheService,
       ],
     });
 
     service = TestBed.inject(ApiService);
-    cache = TestBed.inject(CacheService);
     httpMock = TestBed.inject(HttpTestingController);
-    cache.clearAll();
   });
 
   afterEach(() => {
     httpMock.verify();
-    cache.clearAll();
     vi.restoreAllMocks();
   });
 
@@ -152,30 +146,22 @@ describe('ApiService', () => {
     await expect(responsePromise).resolves.toEqual([]);
   });
 
-  it('returns cached results on repeated requests without issuing another http call', async () => {
-    const firstResponse = firstValueFrom(service.getGoalieData({ reportType: 'both', teamId: '29' }));
+  it('caches combined goalie results separately for each team', async () => {
+    const url = 'http://localhost:3000/goalies/combined/both';
+    const goalie = [{ id: 'goalie-1', name: 'Goalie Demo' }];
+    const firstTeam = firstValueFrom(service.getGoalieData({ reportType: 'both', teamId: '29' }));
+    httpMock.expectOne(`${url}?teamId=29`).flush(goalie);
+    await expect(firstTeam).resolves.toEqual(goalie);
 
-    const request = httpMock.expectOne((req) =>
-      req.url === 'http://localhost:3000/goalies/combined/both' &&
-      req.params.get('teamId') === '29'
-    );
-    request.flush([{ id: 'goalie-1', name: 'Goalie Demo' }]);
+    const secondTeam = firstValueFrom(service.getGoalieData({ reportType: 'both', teamId: '30' }));
+    httpMock.expectOne(`${url}?teamId=30`).flush([]);
+    await expect(secondTeam).resolves.toEqual([]);
 
-    await expect(firstResponse).resolves.toEqual([{ id: 'goalie-1', name: 'Goalie Demo' }]);
-
-    await expect(
-      firstValueFrom(service.getGoalieData({ reportType: 'both', teamId: '29' }))
-    ).resolves.toEqual([{ id: 'goalie-1', name: 'Goalie Demo' }]);
-    httpMock.expectNone('http://localhost:3000/goalies/combined/both');
-  });
-
-  it('returns cached results from the endpoint cache key without issuing an http call', async () => {
-    cache.set('leaderboard-playoffs', [{ teamId: '1', teamName: 'Colorado Avalanche' }]);
-
-    await expect(firstValueFrom(service.getLeaderboardPlayoffs())).resolves.toEqual([
-      { teamId: '1', teamName: 'Colorado Avalanche' },
-    ]);
-    httpMock.expectNone('http://localhost:3000/leaderboard/playoffs');
+    const cachedFirstTeam = firstValueFrom(service.getGoalieData({ reportType: 'both', teamId: '29' }));
+    const cachedSecondTeam = firstValueFrom(service.getGoalieData({ reportType: 'both', teamId: '30' }));
+    httpMock.expectNone((req) => req.url === url);
+    await expect(cachedFirstTeam).resolves.toEqual(goalie);
+    await expect(cachedSecondTeam).resolves.toEqual([]);
   });
 
   it('shares one in-flight request between simultaneous subscribers', async () => {
@@ -192,16 +178,36 @@ describe('ApiService', () => {
     ]);
   });
 
-  it('requests playoffs leaderboard data from the playoffs endpoint', async () => {
+  it('starts on subscription and keeps the normalized request alive after unsubscribe', async () => {
+    const url = 'http://localhost:3000/players/season/regular/2024';
+    const players = [{ id: 'player-1', name: 'Player Demo' }];
+    const response = service.getPlayerData({ season: 2024, teamId: '1', startFrom: 2015 });
+    httpMock.expectNone(url);
+
+    const subscription = response.subscribe();
+    const request = httpMock.expectOne(url);
+    subscription.unsubscribe();
+    expect(request.cancelled).toBe(false);
+
+    const nextResponse = firstValueFrom(service.getPlayerData({ season: 2024 }));
+    httpMock.expectNone(url);
+    request.flush(players);
+    await expect(nextResponse).resolves.toEqual(players);
+  });
+
+  it('requests and caches playoffs leaderboard data', async () => {
+    const url = 'http://localhost:3000/leaderboard/playoffs';
+    const leaderboard = [{ teamId: '1', teamName: 'Colorado Avalanche' }];
     const responsePromise = firstValueFrom(service.getLeaderboardPlayoffs());
 
-    const request = httpMock.expectOne('http://localhost:3000/leaderboard/playoffs');
+    const request = httpMock.expectOne(url);
     expect(request.request.method).toBe('GET');
-    request.flush([{ teamId: '1', teamName: 'Colorado Avalanche' }]);
+    request.flush(leaderboard);
+    await expect(responsePromise).resolves.toEqual(leaderboard);
 
-    await expect(responsePromise).resolves.toEqual([
-      { teamId: '1', teamName: 'Colorado Avalanche' },
-    ]);
+    const cachedResponse = firstValueFrom(service.getLeaderboardPlayoffs());
+    httpMock.expectNone(url);
+    await expect(cachedResponse).resolves.toEqual(leaderboard);
   });
 
   it('requests transactions leaderboard data from the transactions endpoint', async () => {
@@ -229,34 +235,32 @@ describe('ApiService', () => {
     httpMock.expectOne((req) => req.params.get('season') === '2025')
       .flush({ season: 2025, scope: 'regular' });
     await expect(secondResponse).resolves.toEqual({ season: 2025, scope: 'regular' });
+
+    const cachedResponse = firstValueFrom(service.getCategoryDashboard(2024));
+    httpMock.expectNone((req) => req.url === 'http://localhost:3000/leaderboard/categories');
+    await expect(cachedResponse).resolves.toEqual({ season: 2024, scope: 'regular' });
   });
 
-  it('requests career highlights with explicit paging params', async () => {
-    const responsePromise = firstValueFrom(
-      service.getCareerHighlights('most-teams-played', 10, 10)
-    );
+  it('caches career highlights separately by skip and take', async () => {
+    const type = 'most-teams-played';
+    const url = `http://localhost:3000/career/highlights/${type}`;
+    const pages = [[0, 10], [10, 10], [0, 5]].map(([skip, take]) => ({
+      type, skip, take, total: 12, items: [],
+    }));
 
-    const request = httpMock.expectOne((req) =>
-      req.url === 'http://localhost:3000/career/highlights/most-teams-played' &&
-      req.params.get('skip') === '10' &&
-      req.params.get('take') === '10'
-    );
-    expect(request.request.method).toBe('GET');
-    request.flush({
-      type: 'most-teams-played',
-      skip: 10,
-      take: 10,
-      total: 12,
-      items: [],
-    });
+    for (const page of pages) {
+      const response = firstValueFrom(service.getCareerHighlights(type, page.skip, page.take));
+      const request = httpMock.expectOne(`${url}?skip=${page.skip}&take=${page.take}`);
+      expect(request.request.method).toBe('GET');
+      request.flush(page);
+      await expect(response).resolves.toEqual(page);
+    }
 
-    await expect(responsePromise).resolves.toEqual({
-      type: 'most-teams-played',
-      skip: 10,
-      take: 10,
-      total: 12,
-      items: [],
-    });
+    for (const page of pages) {
+      const cachedResponse = firstValueFrom(service.getCareerHighlights(type, page.skip, page.take));
+      httpMock.expectNone((req) => req.url === url);
+      await expect(cachedResponse).resolves.toEqual(page);
+    }
   });
 
   it('caches career highlights full career highlight lists by type', async () => {
@@ -407,7 +411,7 @@ describe('ApiService', () => {
     httpMock.expectNone('http://localhost:3000/draft/entry');
   });
 
-  it('transforms http errors into a user-friendly error', async () => {
+  it('returns a typed HTTP error and allows the same request to recover', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const responsePromise = firstValueFrom(service.getLastModified());
@@ -422,5 +426,10 @@ describe('ApiService', () => {
       'API Error:',
       expect.any(HttpErrorResponse)
     );
+
+    const retry = firstValueFrom(service.getLastModified());
+    const response = { lastModified: '2026-12-11T00:00:00.000Z' };
+    httpMock.expectOne('http://localhost:3000/last-modified').flush(response);
+    await expect(retry).resolves.toEqual(response);
   });
 });
