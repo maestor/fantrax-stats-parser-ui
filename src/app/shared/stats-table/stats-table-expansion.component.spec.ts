@@ -37,7 +37,7 @@ class StatsTableExpansionHostComponent {
     { field: 'teamName', align: 'left' },
   ];
 
-  readonly data: TableRow[] = [
+  data: TableRow[] = [
     { teamId: '1', teamName: 'Colorado Avalanche', displayPosition: '1', tieRank: false },
     { teamId: '2', teamName: 'Vegas Golden Knights', displayPosition: '2', tieRank: false },
   ] as unknown as TableRow[];
@@ -66,7 +66,7 @@ describe('StatsTableComponent expansion', () => {
   }
 
   it('toggles expanded details, supports multiple open rows, and handles keyboard', async () => {
-    await render(StatsTableExpansionHostComponent, {
+    const { fixture } = await render(StatsTableExpansionHostComponent, {
       imports: [TranslateTestingModule],
       providers: [provideDisabledMaterialAnimations()],
     });
@@ -92,6 +92,13 @@ describe('StatsTableComponent expansion', () => {
     fireEvent.keyDown(firstRow, { key: 'Enter' });
     await vi.waitFor(() => {
       expect(firstRow).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    fixture.componentInstance.data = [...fixture.componentInstance.data];
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      expect(secondRow).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText('Detail Vegas Golden Knights')).not.toBeInTheDocument();
     });
   });
 

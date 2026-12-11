@@ -54,18 +54,21 @@ class StatsTableHostComponent {
 
   data = [
     {
+      id: 'alpha',
       name: 'Alpha Center',
       games: 82,
       score: 100,
       scoreAdjustedByGames: 2,
     },
     {
+      id: 'beta',
       name: 'Beta Blueliner',
       games: 60,
       score: 95,
       scoreAdjustedByGames: 5,
     },
     {
+      id: 'gamma',
       name: 'Gamma Grinder',
       games: 30,
       score: 50,
@@ -212,6 +215,43 @@ describe('StatsTableComponent — user behavior', () => {
     });
   });
 
+  it('restores focus to the last player viewed when the table is filtered and sorted', async () => {
+    const data = [
+      { id: 'alpha', name: 'Alpha Center', score: 100 },
+      { id: 'beta', name: 'Beta Blueliner', score: 95 },
+      { id: 'gamma', name: 'Gamma Center', score: 50 },
+    ] as TableRow[];
+    const { close$, open } = await setup({ data });
+    await screen.findByText('Alpha Center');
+
+    fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'Center' } });
+    fireEvent.click(screen.getByText('tableColumnShort.name'));
+    fireEvent.click(screen.getByText('tableColumnShort.name'));
+    expect(getFirstRowText()).toContain('Gamma Center');
+    expect(screen.queryByText('Beta Blueliner')).not.toBeInTheDocument();
+
+    const initialRow = screen.getByText('Alpha Center').closest('tr')!;
+    initialRow.focus();
+    fireEvent.keyDown(initialRow, { key: 'Enter' });
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+
+    const [, { data: dialogData }] = open.mock.calls[0] as unknown as [
+      unknown,
+      { data: PlayerCardDialogData },
+    ];
+    const navigation = dialogData.navigationContext!;
+    expect(navigation.allPlayers.map((player) => player.name)).toEqual([
+      'Alpha Center', 'Gamma Center',
+    ]);
+    navigation.onNavigate?.(1);
+    close$.next();
+    close$.complete();
+
+    const lastViewedRow = screen.getByText('Gamma Center').closest('tr');
+    expect(lastViewedRow).toHaveFocus();
+    expect(lastViewedRow).toHaveAttribute('tabindex', '0');
+  });
+
   it('resolves the player-card dialog service only on row interaction', async () => {
     const close$ = new Subject<void>();
     const open = vi.fn(() => ({
@@ -320,17 +360,28 @@ describe('StatsTableComponent — user behavior', () => {
     });
   });
 
-  it('changes the default visible row order when the default sort column changes', async () => {
+  it('keeps the user sort and row numbers on refresh and reapplies the default on configuration changes', async () => {
     const view = await setup();
 
-    await vi.waitFor(() => {
-      expect(getFirstRowText()).toContain('Alpha Center');
-    });
+    await screen.findByText('Alpha Center');
+    fireEvent.click(screen.getByText('tableColumnShort.name'));
+    fireEvent.click(screen.getByText('tableColumnShort.name'));
+    expect(getFirstRowText()).toContain('Gamma Grinder');
 
-    view.fixture.componentInstance.defaultSortColumn = 'scoreAdjustedByGames';
-    view.fixture.componentInstance.data = [...view.fixture.componentInstance.data];
+    const host = view.fixture.componentInstance;
+    host.data = [...host.data];
     view.fixture.detectChanges();
+    expect(getFirstRowText()).toContain('Gamma Grinder');
+    expect(getDataRows().map((row) => row.querySelector('td')?.textContent?.trim())).toEqual([
+      '1', '2', '3',
+    ]);
 
+    host.columns = [...host.columns];
+    view.fixture.detectChanges();
+    expect(getFirstRowText()).toContain('Alpha Center');
+
+    host.defaultSortColumn = 'scoreAdjustedByGames';
+    view.fixture.detectChanges();
     await vi.waitFor(() => {
       expect(getFirstRowText()).toContain('Beta Blueliner');
     });

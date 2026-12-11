@@ -1,19 +1,19 @@
 <div
   class="stats-table-wrapper mat-elevation-z4"
-  [attr.id]="tableId"
+  [attr.id]="tableId()"
   tabindex="-1"
   #tableRoot
   (mouseenter)="onPlayerCardPrefetchIntent()"
   (focusin)="onPlayerCardPrefetchIntent()"
 >
-  <p class="sr-only" [attr.id]="instructionsId">
-    {{ getInstructionsTranslateKey() | translate }}
+  <p class="sr-only" [attr.id]="instructionsId()">
+    {{ instructionsKey() | translate }}
   </p>
 
-  @if (showSearch) {
+  @if (showSearch()) {
     <div class="search-container">
       <mat-form-field subscriptSizing="dynamic">
-        <mat-label>{{ searchLabelKey | translate }}</mat-label>
+        <mat-label>{{ searchLabelKey() | translate }}</mat-label>
         <input matInput type="search" autocomplete="off"
           (input)="filterItems($event)"
           (keydown)="onSearchKeydown($event)"
@@ -24,17 +24,17 @@
 
   <div
     class="table-container"
-    [class.table-container--loading]="loadingInput() && !apiErrorInput() && dataSource.data.length === 0"
+    [class.table-container--loading]="loading() && !apiError() && dataSource.data.length === 0"
   >
     <table mat-table [dataSource]="dataSource" matSort matSortStart="desc"
-      [attr.aria-describedby]="instructionsId"
-      [multiTemplateDataRows]="expandable">
+      [attr.aria-describedby]="instructionsId()"
+      [multiTemplateDataRows]="expandable()">
 
       <!-- Position column (rank + optional checkbox) -->
-      @if (showPositionColumn) {
+      @if (showPositionColumn()) {
         <ng-container matColumnDef="__rowNumber">
           <th mat-header-cell *matHeaderCellDef>
-            @if (selectRow) {
+            @if (selectRow()) {
               <span matTooltip="{{ 'tooltip.comparePositionColumn' | translate }}">
                 {{ "tableColumnShort.position" | translate }}
               </span>
@@ -44,10 +44,10 @@
           </th>
           <td mat-cell *matCellDef="let row; let i = index"
             (click)="$event.stopPropagation()">
-            @if (selectRow) {
+            @if (selectRow()) {
               <mat-checkbox
-                [checked]="isRowSelected!(row)"
-                [disabled]="!isRowSelected!(row) && !(canSelectRow$ | async)"
+                [checked]="isRowSelected()!(row)"
+                [disabled]="!isRowSelected()!(row) && !(canSelectRow$() | async)"
                 (change)="onRowSelectToggle(row)"
                 [attr.aria-label]="getRowAriaLabel(row, 'a11y.selectToCompare')">
                 {{ getPositionDisplay(row, i) }}
@@ -60,7 +60,7 @@
       }
 
       <!-- Dynamic column renderer -->
-      @for (column of dynamicColumns; track column.field) {
+      @for (column of columns(); track column.field) {
         <ng-container [matColumnDef]="column.field">
           @if (column.sortable !== false) {
             <th mat-header-cell *matHeaderCellDef mat-sort-header
@@ -92,8 +92,9 @@
           }
           <td mat-cell *matCellDef="let element"
             [ngClass]="getCellClass(column)">
-            {{ formatCell
-                ? formatCell(column.field, getCellValue(element, column.field))
+            @let formatter = formatCell();
+            {{ formatter
+                ? formatter(column.field, getCellValue(element, column.field))
                 : formatDefaultCellValue(column.field, getCellValue(element, column.field)) }}
             @let delta = getCellDelta(column, element);
             @if (delta) {
@@ -106,26 +107,27 @@
       <ng-container matColumnDef="expandedDetail">
         <td mat-cell *matCellDef="let row" class="expanded-detail-cell"
           [attr.id]="getDetailRowId(row)"
-          [attr.colspan]="displayedFields.length">
+          [attr.colspan]="displayedFields().length">
           @let details = getExpandedRows(row);
+          @let labels = expandedHeaderLabels();
           @if (details.length > 0) {
             <div class="expanded-detail-content"
               animate.enter="expanded-detail-enter">
-              @if (expandedHeaderLabels) {
+              @if (labels) {
                 <div class="expanded-season-header"
-                  [class.expanded-season-header--primary-center]="expandedHeaderLabels.primaryAlign === 'center'">
-                  <span class="expanded-season-header-cell">{{ expandedHeaderLabels.season }}</span>
-                  <span class="expanded-season-header-cell">{{ expandedHeaderLabels.primary }}</span>
-                  @if (expandedHeaderLabels.secondary !== undefined) {
+                  [class.expanded-season-header--primary-center]="labels.primaryAlign === 'center'">
+                  <span class="expanded-season-header-cell">{{ labels.season }}</span>
+                  <span class="expanded-season-header-cell">{{ labels.primary }}</span>
+                  @if (labels.secondary !== undefined) {
                     <span class="expanded-season-header-cell expanded-season-header-cell--center">
-                      {{ expandedHeaderLabels.secondary }}
+                      {{ labels.secondary }}
                     </span>
                   }
                 </div>
               }
               @for (detail of details; track detail.seasonLabel + ':' + $index) {
                 <div class="expanded-season-row"
-                  [class.expanded-season-row--primary-center]="expandedHeaderLabels?.primaryAlign === 'center'">
+                  [class.expanded-season-row--primary-center]="labels?.primaryAlign === 'center'">
                   @if (detail.seasonLink) {
                   <a class="expanded-season-label career-name-link" [routerLink]="detail.seasonLink" [queryParams]="detail.seasonLinkQueryParams">{{ detail.seasonLabel }}</a>
                   } @else {
@@ -143,7 +145,7 @@
       </ng-container>
 
       <tr mat-header-row (keydown)="onHeaderKeydown($event)"
-        *matHeaderRowDef="displayedFields; sticky: true"></tr>
+        *matHeaderRowDef="displayedFields(); sticky: true"></tr>
       <tr mat-row
         [class.clickable-row]="isRowInteractive(row)"
         [class.expanded-master-row]="isExpanded(row)"
@@ -154,11 +156,11 @@
         [attr.data-row-index]="getRowNavigationIndex(row, i)"
         [attr.data-row-key]="getRenderedRowKey(row, i)"
         [class.a11y-active]="getRowNavigationIndex(row, i) === activeRowIndex"
-        [attr.aria-label]="clickable ? getRowAriaLabel(row, 'a11y.openPlayerCard') : (expandable ? getExpandToggleAriaLabel(row) : null)"
-        [attr.aria-haspopup]="clickable ? 'dialog' : null"
-        [attr.aria-expanded]="expandable && shouldShowExpandToggle(row) ? isExpanded(row) : null"
-        [attr.aria-controls]="expandable && shouldShowExpandToggle(row) && isExpanded(row) ? getDetailRowId(row) : null"
-        *matRowDef="let row; columns: displayedFields; let i = index">
+        [attr.aria-label]="clickable() ? getRowAriaLabel(row, 'a11y.openPlayerCard') : (expandable() ? getExpandToggleAriaLabel(row) : null)"
+        [attr.aria-haspopup]="clickable() ? 'dialog' : null"
+        [attr.aria-expanded]="expandable() && shouldShowExpandToggle(row) ? isExpanded(row) : null"
+        [attr.aria-controls]="expandable() && shouldShowExpandToggle(row) && isExpanded(row) ? getDetailRowId(row) : null"
+        *matRowDef="let row; columns: displayedFields(); let i = index">
       </tr>
       <tr mat-row class="expanded-detail-row"
         animate.enter="expanded-detail-row-enter"
@@ -166,17 +168,17 @@
         *matRowDef="let row; columns: expandedDetailColumns; when: isExpandedDetailRow">
       </tr>
       <tr class="mat-row" *matNoDataRow>
-        <td class="mat-cell no-results" [colSpan]="displayedFields.length">
+        <td class="mat-cell no-results" [colSpan]="displayedFields().length">
           <span>
-            @if (apiErrorInput()) {
+            @if (apiError()) {
               {{ "table.apiUnavailable" | translate }}
-            } @else if (loadingInput()) {
+            } @else if (loading()) {
               {{ "table.loading" | translate }}
             } @else {
               {{ "table.noSearchResults" | translate }}
             }
           </span>
-          @if (loadingInput() && !apiErrorInput()) {
+          @if (loading() && !apiError()) {
             <mat-progress-bar class="loading-bar" mode="buffer"
               [value]="loadingProgress" [bufferValue]="loadingBuffer">
             </mat-progress-bar>

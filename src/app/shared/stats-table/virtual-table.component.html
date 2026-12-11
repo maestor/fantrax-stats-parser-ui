@@ -5,7 +5,7 @@
 
   <div class="search-container">
     <mat-form-field class="search-field" subscriptSizing="dynamic">
-      <mat-label>{{ searchLabelKey | translate }}</mat-label>
+      <mat-label>{{ searchLabelKey() | translate }}</mat-label>
       <input
         matInput
         type="search"
@@ -21,17 +21,17 @@
     class="table-container table-container--virtual"
     role="table"
     [attr.aria-describedby]="instructionsId"
-    [class.table-container--loading]="loadingInput() && !apiErrorInput() && filteredRows.length === 0"
+    [class.table-container--loading]="loading() && !apiError() && filteredRows.length === 0"
   >
     <div
       class="virtual-table-grid"
-      [style.minWidth.px]="tableMinWidth"
+      [style.minWidth.px]="gridLayout().minWidth"
       matSort
     >
       <div
         class="virtual-header-row mat-mdc-header-row"
         role="row"
-        [style.gridTemplateColumns]="gridTemplateColumns"
+        [style.gridTemplateColumns]="gridLayout().templateColumns"
         [style.paddingInlineEnd.px]="headerScrollbarOffset"
         (keydown)="onHeaderKeydown($event)"
       >
@@ -39,7 +39,7 @@
           {{ "tableColumnShort.position" | translate }}
         </div>
 
-        @for (column of dynamicColumns; track column.field) {
+        @for (column of columns(); track column.field) {
           <div
             class="virtual-header-cell mat-mdc-header-cell"
             role="columnheader"
@@ -64,7 +64,7 @@
             class="virtual-table-row mat-mdc-row"
             role="row"
             *cdkVirtualFor="let row of filteredRows; let i = index; trackBy: trackRow"
-            [style.gridTemplateColumns]="gridTemplateColumns"
+            [style.gridTemplateColumns]="gridLayout().templateColumns"
             [attr.tabindex]="getRowTabIndex(i)"
             [attr.data-row-index]="i"
             [class.a11y-active]="i === activeRowIndex"
@@ -76,7 +76,7 @@
               {{ i + 1 }}
             </div>
 
-            @for (column of dynamicColumns; track column.field) {
+            @for (column of columns(); track column.field) {
               <div class="virtual-table-cell mat-mdc-cell" role="cell" [ngClass]="getCellClass(column)">
                 @if (column.field === 'name' && rowLink(); as link) {
                   <a [routerLink]="link(row)" tabindex="-1" (click)="saveBrowseState($event, row, i)">{{ formatValue(row, column.field) }}</a>
@@ -88,15 +88,15 @@
       } @else {
         <div class="no-results mat-mdc-cell">
           <span>
-            @if (apiErrorInput()) {
+            @if (apiError()) {
               {{ "table.apiUnavailable" | translate }}
-            } @else if (loadingInput()) {
+            } @else if (loading()) {
               {{ "table.loading" | translate }}
             } @else {
               {{ "table.noSearchResults" | translate }}
             }
           </span>
-          @if (loadingInput() && !apiErrorInput()) {
+          @if (loading() && !apiError()) {
             <mat-progress-bar
               class="loading-bar"
               mode="buffer"

@@ -4,12 +4,14 @@ import {
   ChangeDetectorRef,
   Component,
   ElementRef,
-  effect,
+  computed,
   PLATFORM_ID,
   inject,
   input,
   ViewChild,
+  OnChanges,
   OnDestroy,
+  SimpleChanges,
   ChangeDetectionStrategy
 } from '@angular/core';
 import { AsyncPipe, NgClass, isPlatformBrowser } from '@angular/common';
@@ -75,96 +77,63 @@ export type TableRow =
   changeDetection: ChangeDetectionStrategy.Eager,
   providers: [StatsTablePlayerCardService],
 })
-export class StatsTableComponent implements AfterViewInit, OnDestroy {
+export class StatsTableComponent implements AfterViewInit, OnChanges, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   private readonly platformId = inject(PLATFORM_ID);
   private translate = inject(TranslateService);
   private readonly playerCardService = inject(StatsTablePlayerCardService);
 
-  readonly dataInput = input.required<TableRow[]>({ alias: 'data' });
-  readonly columnsInput = input.required<Column[]>({ alias: 'columns' });
-  readonly defaultSortColumnInput = input('score', { alias: 'defaultSortColumn' });
-  readonly loadingInput = input(false, { alias: 'loading' });
-  readonly apiErrorInput = input(false, { alias: 'apiError' });
-  readonly tableIdInput = input('stats-table', { alias: 'tableId' });
-  readonly showSearchInput = input(true, { alias: 'showSearch' });
-  readonly searchLabelKeyInput = input('table.playerSearch', { alias: 'searchLabelKey' });
-  readonly showPositionColumnInput = input(true, { alias: 'showPositionColumn' });
-  readonly positionValueInput = input<
+  readonly data = input.required<TableRow[]>();
+  readonly columns = input.required<Column[]>();
+  readonly defaultSortColumn = input('score');
+  readonly loading = input(false);
+  readonly apiError = input(false);
+  readonly tableId = input('stats-table');
+  readonly showSearch = input(true);
+  readonly searchLabelKey = input('table.playerSearch');
+  readonly showPositionColumn = input(true);
+  readonly positionValue = input<
     ((row: TableRow, index: number) => string | number) | undefined
-  >(undefined, { alias: 'positionValue' });
-  readonly selectRowInput = input(false, { alias: 'selectRow' });
-  readonly isRowSelectedInput = input<((row: TableRow) => boolean) | undefined>(undefined, {
-    alias: 'isRowSelected',
-  });
-  readonly canSelectRowInput = input<Observable<boolean>>(of(true), { alias: 'canSelectRow$' });
-  readonly onRowSelectInput = input<((row: TableRow) => void) | undefined>(undefined, {
-    alias: 'onRowSelect',
-  });
-  readonly clickableInput = input(true, { alias: 'clickable' });
-  readonly formatCellInput = input<
+  >(undefined);
+  readonly selectRow = input(false);
+  readonly isRowSelected = input<((row: TableRow) => boolean) | undefined>(undefined);
+  readonly canSelectRow$ = input<Observable<boolean>>(of(true));
+  readonly onRowSelect = input<((row: TableRow) => void) | undefined>(undefined);
+  readonly clickable = input(true);
+  readonly formatCell = input<
     ((column: string, value: number | string | undefined) => string) | undefined
-  >(undefined, { alias: 'formatCell' });
-  readonly expandableInput = input(false, { alias: 'expandable' });
-  readonly rowKeyInput = input<((row: TableRow, index: number) => string) | undefined>(undefined, {
-    alias: 'rowKey',
-  });
-  readonly isRowExpandableInput = input<((row: TableRow) => boolean) | undefined>(undefined, {
-    alias: 'isRowExpandable',
-  });
-  readonly expandedRowsForInput = input<((row: TableRow) => ExpandedRowViewModel[]) | undefined>(
-    undefined,
-    { alias: 'expandedRowsFor' },
-  );
-  readonly expandToggleAriaLabelInput = input<
+  >(undefined);
+  readonly expandable = input(false);
+  readonly rowKey = input<((row: TableRow, index: number) => string) | undefined>(undefined);
+  readonly isRowExpandable = input<((row: TableRow) => boolean) | undefined>(undefined);
+  readonly expandedRowsFor = input<((row: TableRow) => ExpandedRowViewModel[]) | undefined>(undefined);
+  readonly expandToggleAriaLabel = input<
     ((row: TableRow, expanded: boolean) => string) | undefined
-  >(undefined, { alias: 'expandToggleAriaLabel' });
-  readonly expandedHeaderLabelsInput = input<
+  >(undefined);
+  readonly expandedHeaderLabels = input<
     { season: string; primary: string; secondary?: string; primaryAlign?: 'left' | 'center' } | undefined
-  >(undefined, { alias: 'expandedHeaderLabels' });
+  >(undefined);
 
   private loadingIntervalId?: ReturnType<typeof setInterval>;
   private loadingStartMs?: number;
-  private previousData?: TableRow[];
-  private previousColumns?: Column[];
-  private previousDefaultSortColumn?: string;
-  private previousLoading?: boolean;
-  private previousTableId?: string;
-  private previousShowPositionColumn?: boolean;
-
   loadingProgress = 0;
   loadingBuffer = 0;
 
-  data: TableRow[] = [];
-  columns: Column[] = [];
-  defaultSortColumn = 'score';
-  loading = false;
-  apiError = false;
-  tableId = 'stats-table';
-  showSearch = true;
-  searchLabelKey = 'table.playerSearch';
-  showPositionColumn = true;
-  positionValue?: (row: TableRow, index: number) => string | number;
-  selectRow = false;
-  isRowSelected?: (row: TableRow) => boolean;
-  canSelectRow$: Observable<boolean> = of(true);
-  onRowSelect?: (row: TableRow) => void;
-  clickable = true;
-  formatCell?: (column: string, value: number | string | undefined) => string;
-  expandable = false;
-  rowKey?: (row: TableRow, index: number) => string;
-  isRowExpandable?: (row: TableRow) => boolean;
-  expandedRowsFor?: (row: TableRow) => ExpandedRowViewModel[];
-  expandToggleAriaLabel?: (row: TableRow, expanded: boolean) => string;
-  expandedHeaderLabels?: { season: string; primary: string; secondary?: string; primaryAlign?: 'left' | 'center' };
+  readonly instructionsId = computed(() => `${this.tableId()}-instructions`);
+  readonly instructionsKey = computed(() => {
+    if (this.clickable()) return 'a11y.tableNavigationHint';
+    if (this.expandable()) return 'a11y.tableNavigationHintExpandable';
+    return 'a11y.tableNavigationHintReadOnly';
+  });
+  readonly displayedFields = computed(() => {
+    const fields = this.columns().map((column) => column.field);
+    return this.showPositionColumn() ? [ROW_NUMBER_COLUMN, ...fields] : fields;
+  });
 
-  instructionsId = 'stats-table-instructions';
   activeRowIndex = 0;
   readonly expandedDetailColumns = ['expandedDetail'];
 
-  dataSource = new MatTableDataSource<TableRow>([]);
-  dynamicColumns: Column[] = [];
-  displayedFields: string[] = [];
+  readonly dataSource = new MatTableDataSource<TableRow>([]);
   private rowKeyMap = new WeakMap<object, string>();
   private expandedRowKeys = new Set<string>();
 
@@ -173,117 +142,28 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
   @ViewChild('searchInput', { read: ElementRef }) searchInput?: ElementRef<HTMLInputElement>;
   @ViewChild('tableRoot', { read: ElementRef }) tableRootRef?: ElementRef<HTMLElement>;
 
-  constructor() {
-    effect(() => {
-      const data = this.dataInput();
-      const columns = this.columnsInput();
-      const defaultSortColumn = this.defaultSortColumnInput();
-      const loading = this.loadingInput();
-      const apiError = this.apiErrorInput();
-      const tableId = this.tableIdInput();
-      const showSearch = this.showSearchInput();
-      const searchLabelKey = this.searchLabelKeyInput();
-      const showPositionColumn = this.showPositionColumnInput();
-      const positionValue = this.positionValueInput();
-      const selectRow = this.selectRowInput();
-      const isRowSelected = this.isRowSelectedInput();
-      const canSelectRow$ = this.canSelectRowInput();
-      const onRowSelect = this.onRowSelectInput();
-      const clickable = this.clickableInput();
-      const formatCell = this.formatCellInput();
-      const expandable = this.expandableInput();
-      const rowKey = this.rowKeyInput();
-      const isRowExpandable = this.isRowExpandableInput();
-      const expandedRowsFor = this.expandedRowsForInput();
-      const expandToggleAriaLabel = this.expandToggleAriaLabelInput();
-      const expandedHeaderLabels = this.expandedHeaderLabelsInput();
+  ngOnChanges(changes: SimpleChanges<StatsTableComponent>): void {
+    if (changes.data) {
+      this.rebuildRowKeyMap();
+      this.expandedRowKeys.clear();
+      this.dataSource.data = this.data();
 
-      const dataChanged = data !== this.previousData;
-      const columnsChanged = columns !== this.previousColumns;
-      const defaultSortChanged = defaultSortColumn !== this.previousDefaultSortColumn;
-      const loadingChanged = loading !== this.previousLoading;
-      const tableIdChanged = tableId !== this.previousTableId;
-      const showPositionChanged = showPositionColumn !== this.previousShowPositionColumn;
+      // Reset focus to first row when the dataset changes.
+      this.activeRowIndex = 0;
+      setTimeout(() => this.ensureActiveRowInRange(), 0);
+    }
 
-      this.data = data;
-      this.columns = columns;
-      this.defaultSortColumn = defaultSortColumn;
-      this.loading = loading;
-      this.apiError = apiError;
-      this.tableId = tableId;
-      this.showSearch = showSearch;
-      this.searchLabelKey = searchLabelKey;
-      this.showPositionColumn = showPositionColumn;
-      this.positionValue = positionValue;
-      this.selectRow = selectRow;
-      this.isRowSelected = isRowSelected;
-      this.canSelectRow$ = canSelectRow$;
-      this.onRowSelect = onRowSelect;
-      this.clickable = clickable;
-      this.formatCell = formatCell;
-      this.expandable = expandable;
-      this.rowKey = rowKey;
-      this.isRowExpandable = isRowExpandable;
-      this.expandedRowsFor = expandedRowsFor;
-      this.expandToggleAriaLabel = expandToggleAriaLabel;
-      this.expandedHeaderLabels = expandedHeaderLabels;
+    if (changes.columns || changes.defaultSortColumn) {
+      this.applyDefaultSort();
+    }
 
-      if (tableIdChanged) {
-        this.instructionsId = `${tableId}-instructions`;
-      }
+    if (changes.data || changes.columns || changes.showPositionColumn) {
+      this.refreshTableStructure();
+    }
 
-      if (loadingChanged) {
-        this.onLoadingChanged(loading);
-      }
-
-      const sortRelevantChange = columnsChanged || defaultSortChanged;
-
-      if (dataChanged) {
-        this.dataSource.data = data;
-        this.rebuildRowKeyMap();
-        this.expandedRowKeys.clear();
-
-        if (columns.length > 0) {
-          this.dynamicColumns = columns;
-          this.displayedFields = this.buildDisplayedFields();
-          this.refreshTableStructure();
-        }
-        if (this.sort) {
-          this.dataSource.sort = this.sort;
-        }
-
-        if (this.sort && sortRelevantChange) {
-          this.applyDefaultSort();
-        }
-
-        // Reset focus to first row when the dataset changes.
-        this.activeRowIndex = 0;
-        setTimeout(() => this.ensureActiveRowInRange(), 0);
-      }
-
-      if (columnsChanged && !dataChanged) {
-        this.dynamicColumns = columns;
-        this.displayedFields = this.buildDisplayedFields();
-        this.refreshTableStructure();
-      }
-
-      if (showPositionChanged) {
-        this.displayedFields = this.buildDisplayedFields();
-        this.refreshTableStructure();
-      }
-
-      if (this.sort && sortRelevantChange && !dataChanged) {
-        // When only the sort inputs changed, apply immediately.
-        this.applyDefaultSort();
-      }
-
-      this.previousData = data;
-      this.previousColumns = columns;
-      this.previousDefaultSortColumn = defaultSortColumn;
-      this.previousLoading = loading;
-      this.previousTableId = tableId;
-      this.previousShowPositionColumn = showPositionColumn;
-    });
+    if (changes.loading) {
+      this.onLoadingChanged(this.loading());
+    }
   }
 
   ngOnDestroy(): void {
@@ -293,13 +173,7 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
   private onLoadingChanged(isLoading: boolean) {
     this.clearLoadingProgressTimer();
 
-    if (!isLoading) {
-      this.loadingProgress = 0;
-      this.loadingBuffer = 0;
-      return;
-    }
-
-    if (!isPlatformBrowser(this.platformId)) {
+    if (!isLoading || !isPlatformBrowser(this.platformId)) {
       this.loadingProgress = 0;
       this.loadingBuffer = 0;
       return;
@@ -357,32 +231,23 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
     });
   }
 
-  private buildDisplayedFields(): string[] {
-    const dynamic = this.dynamicColumns.map(c => c.field);
-    return this.showPositionColumn ? [ROW_NUMBER_COLUMN, ...dynamic] : dynamic;
-  }
-
   private applyDefaultSort(): void {
     if (!this.sort) {
       return;
     }
 
-    if (!this.defaultSortColumn) {
+    const desired = this.defaultSortColumn();
+    if (!desired) {
       this.sort.active = '';
       this.sort.direction = '';
       return;
     }
 
-    const desired = this.defaultSortColumn;
-    const hasColumns = this.dynamicColumns.length > 0;
-    const canUseDesired = Boolean(desired) &&
-      (!hasColumns || this.dynamicColumns.some(c => c.field === desired));
-
-    const fallback = hasColumns
-      ? (this.dynamicColumns.find(c => c.field !== ROW_NUMBER_COLUMN)?.field ?? this.dynamicColumns[0]?.field)
-      : desired;
-
-    this.sort.active = canUseDesired ? desired : (fallback ?? desired);
+    const columns = this.columns();
+    const fallback = columns.find((column) => column.field !== ROW_NUMBER_COLUMN) ?? columns[0];
+    this.sort.active = columns.some((column) => column.field === desired)
+      ? desired
+      : (fallback?.field ?? desired);
     this.sort.direction = 'desc';
     this.dataSource.data = this.dataSource.sortData(
       [...this.dataSource.data],
@@ -398,12 +263,6 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
     return column.initialSortDirection ?? 'desc';
   }
 
-  getInstructionsTranslateKey(): string {
-    if (this.clickable) return 'a11y.tableNavigationHint';
-    if (this.expandable) return 'a11y.tableNavigationHintExpandable';
-    return 'a11y.tableNavigationHintReadOnly';
-  }
-
   getCellClass(column: Column): { 'col-left': boolean; 'col-center': boolean } {
     return {
       'col-left': column.align === 'left',
@@ -416,7 +275,8 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
   }
 
   getPositionDisplay(row: TableRow, i: number): string | number {
-    return this.positionValue ? this.positionValue(row, i) : i + 1;
+    const positionValue = this.positionValue();
+    return positionValue ? positionValue(row, i) : i + 1;
   }
 
   getCellValue(row: TableRow, field: string): number | string | undefined {
@@ -427,13 +287,8 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
     return formatStatDisplayValue(column, value);
   }
 
-  isExpandControlColumn(column: Column): boolean {
-    if (!this.expandable || this.dynamicColumns.length === 0) return false;
-    return this.dynamicColumns[0]?.field === column.field;
-  }
-
   shouldShowExpandToggle(row: TableRow): boolean {
-    return this.expandable && this.isRowExpandable!(row);
+    return this.expandable() && this.isRowExpandable()!(row);
   }
 
   toggleRowExpansion(row: TableRow, event?: Event): void {
@@ -451,19 +306,13 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
     this.refreshRenderedRows();
   }
 
-  onExpandToggleKeydown(event: KeyboardEvent, row: TableRow): void {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    this.toggleRowExpansion(row, event);
-  }
-
   onMainRowClick(row: TableRow, event: MouseEvent): void {
-    if (this.clickable) {
+    if (this.clickable()) {
       void this.selectItem(row);
       return;
     }
 
-    if (this.expandable && this.shouldShowExpandToggle(row)) {
+    if (this.expandable() && this.shouldShowExpandToggle(row)) {
       const wasExpanded = this.isExpanded(row);
       this.toggleRowExpansion(row);
       const isNowExpanded = this.isExpanded(row);
@@ -474,25 +323,26 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
   }
 
   isRowInteractive(row: TableRow): boolean {
-    return this.clickable || (this.expandable && this.shouldShowExpandToggle(row));
+    return this.clickable() || (this.expandable() && this.shouldShowExpandToggle(row));
   }
 
   isExpanded(row: TableRow): boolean {
-    if (!this.expandable) return false;
+    if (!this.expandable()) return false;
     return this.expandedRowKeys.has(this.resolveRowKey(row));
   }
 
   isExpandedDetailRow = (_index: number, row: TableRow): boolean =>
-    this.expandable && this.isExpanded(row) && this.shouldShowExpandToggle(row);
+    this.expandable() && this.isExpanded(row) && this.shouldShowExpandToggle(row);
 
   getExpandedRows(row: TableRow): ExpandedRowViewModel[] {
-    if (!this.expandable || !this.shouldShowExpandToggle(row) || !this.isExpanded(row)) return [];
-    return this.expandedRowsFor!(row);
+    if (!this.expandable() || !this.shouldShowExpandToggle(row) || !this.isExpanded(row)) return [];
+    return this.expandedRowsFor()!(row);
   }
 
   getExpandToggleAriaLabel(row: TableRow): string {
     const expanded = this.isExpanded(row);
-    if (this.expandToggleAriaLabel) return this.expandToggleAriaLabel(row, expanded);
+    const label = this.expandToggleAriaLabel();
+    if (label) return label(row, expanded);
 
     const key = expanded ? 'a11y.collapseSeasonDetails' : 'a11y.expandSeasonDetails';
     return this.translate.instant(key, { name: this.getRowLabel(row) });
@@ -509,26 +359,21 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
   }
 
   async selectItem(data: TableRow): Promise<void> {
+    const allRows = this.dataSource.filteredData as (Player | Goalie)[];
     await this.playerCardService.openPlayerCard({
       row: data as Player | Goalie,
-      allRows: this.dataSource.filteredData as (Player | Goalie)[],
-      onNavigate: (newIndex) => {
-        this.activeRowIndex = newIndex;
-        this.scrollRowIntoView(newIndex);
-        this.cdr.detectChanges();
-      },
-      onClose: (navigatedIndex) => {
-        this.focusRow(navigatedIndex);
-      },
+      allRows,
+      onNavigate: (index) => this.syncPlayerCardRow(allRows[index], false),
+      onClose: (index) => this.syncPlayerCardRow(allRows[index], true),
     });
   }
 
   onRowSelectToggle(row: TableRow): void {
-    this.onRowSelect?.(row);
+    this.onRowSelect()?.(row);
   }
 
   onPlayerCardPrefetchIntent(): void {
-    this.playerCardService.onPlayerCardPrefetchIntent(this.clickable);
+    this.playerCardService.onPlayerCardPrefetchIntent(this.clickable());
   }
 
   onSearchKeydown(event: KeyboardEvent): void {
@@ -556,7 +401,7 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
         return;
       }
       case 'ArrowUp': {
-        if (!this.showSearch) return;
+        if (!this.showSearch()) return;
         const input = this.searchInput?.nativeElement;
         if (!input) {
           return;
@@ -591,20 +436,20 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
   onRowKeydown(event: KeyboardEvent, row: TableRow, index: number): void {
     switch (event.key) {
       case ' ': {
-        if (this.clickable) return;
-        if (!this.expandable || !this.shouldShowExpandToggle(row)) return;
+        if (this.clickable()) return;
+        if (!this.expandable() || !this.shouldShowExpandToggle(row)) return;
         event.preventDefault();
         this.toggleRowExpansion(row, event);
         return;
       }
       case 'Enter': {
-        if (this.clickable) {
+        if (this.clickable()) {
           event.preventDefault();
           void this.selectItem(row);
           return;
         }
 
-        if (!this.expandable || !this.shouldShowExpandToggle(row)) return;
+        if (!this.expandable() || !this.shouldShowExpandToggle(row)) return;
         event.preventDefault();
         this.toggleRowExpansion(row, event);
         return;
@@ -680,15 +525,16 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
 
   private rebuildRowKeyMap(): void {
     this.rowKeyMap = new WeakMap<object, string>();
-    this.dataSource.data.forEach((row, index) => {
+    this.data().forEach((row, index) => {
       this.rowKeyMap.set(row, this.resolveRowKey(row, index));
     });
   }
 
   private resolveRowKey(row: TableRow, index?: number): string {
-    if (this.rowKey) {
+    const rowKey = this.rowKey();
+    if (rowKey) {
       const resolvedIndex = index ?? this.dataSource.data.indexOf(row);
-      return this.rowKey(row, resolvedIndex >= 0 ? resolvedIndex : 0);
+      return rowKey(row, resolvedIndex >= 0 ? resolvedIndex : 0);
     }
 
     const mapped = this.rowKeyMap.get(row);
@@ -743,16 +589,16 @@ export class StatsTableComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  /** Scroll a row into view without stealing focus (used by dialog navigation callback). */
-  private scrollRowIntoView(index: number): void {
-    const tableEl = this.tableRootRef?.nativeElement;
-    if (!tableEl) return;
+  private syncPlayerCardRow(player: Player | Goalie, focus: boolean): void {
+    const index = this.dataSource.data.findIndex((row) => 'id' in row && row.id === player.id);
+    const element = this.tableRootRef?.nativeElement.querySelector<HTMLElement>(
+      `[data-row-index="${index}"]`,
+    );
+    if (!element) return;
 
-    const rows = Array.from(tableEl.querySelectorAll<HTMLElement>('[data-row-index]'));
-    if (rows.length === 0) return;
-
-    const clampedIndex = Math.max(0, Math.min(index, rows.length - 1));
-    const el = rows.find(r => Number(r.dataset['rowIndex']) === clampedIndex);
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    this.activeRowIndex = index;
+    this.cdr.detectChanges();
+    if (focus) element.focus();
+    element.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 }
