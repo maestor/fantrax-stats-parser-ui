@@ -212,7 +212,7 @@ describe('Direct routes — desktop user behavior', { timeout: 60_000 }, () => {
     }, { timeout: 5000 });
   });
 
-  it('opens the goalie direct route on the graphs tab and preserves the tab in copied links', async () => {
+  it('resolves a team ID in a goalie link and copies the canonical team slug and tab', async () => {
     await render(
       AppComponent,
       getBehaviorTestConfig({ isMobile: false, goalies: slicedGoalies })
@@ -220,7 +220,7 @@ describe('Direct routes — desktop user behavior', { timeout: 60_000 }, () => {
     const router = TestBed.inject(Router);
     const goalie = slicedGoalies[0];
 
-    await router.navigateByUrl(`/goalie/colorado/${toSlug(goalie.name)}?tab=graphs`);
+    await router.navigateByUrl(`/goalie/1/${toSlug(goalie.name)}?tab=graphs`);
 
     expect(
       await screen.findByRole('tab', { name: 'playerCard.graphs', selected: true })
@@ -273,6 +273,14 @@ describe('Direct routes — desktop user behavior', { timeout: 60_000 }, () => {
 
   it.each([
     {
+      caseName: 'unknown-team',
+      behaviorConfig: getBehaviorTestConfig({ isMobile: false }),
+      invalidUrl: `/player/not-a-team/${toSlug(slicedPlayers[0].name)}`,
+      errorText: 'Team "not-a-team" not found',
+      recoveryButton: 'Go to Player Stats',
+      recoveryUrl: '/player-stats',
+    },
+    {
       caseName: 'player',
       behaviorConfig: getBehaviorTestConfig({ isMobile: false }),
       invalidUrl: '/player/colorado/not-a-player',
@@ -300,7 +308,7 @@ describe('Direct routes — desktop user behavior', { timeout: 60_000 }, () => {
 
     await router.navigateByUrl(invalidUrl);
 
-    expect(await screen.findByText(errorText)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: errorText })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: recoveryButton }));
 
