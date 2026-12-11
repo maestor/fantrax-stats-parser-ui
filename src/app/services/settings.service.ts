@@ -31,6 +31,15 @@ export class SettingsService {
   );
   readonly startFromSeason$ = toObservable(this.startFromSeasonSignal);
 
+  private readonly seasonSignal = computed(() =>
+    this.normalizeOptionalSeason(this.settingsSignal().season)
+  );
+  private readonly reportTypeSignal = computed(() => this.settingsSignal().reportType);
+  readonly statsFiltersSignal = computed(() => ({
+    season: this.seasonSignal(),
+    reportType: this.reportTypeSignal(),
+  }));
+
   get selectedTeamId(): string {
     return this.settingsSignal().selectedTeamId;
   }
@@ -40,11 +49,11 @@ export class SettingsService {
   }
 
   get season(): number | undefined {
-    return this.normalizeOptionalSeason(this.settingsSignal().season);
+    return this.seasonSignal();
   }
 
   get reportType(): ReportType {
-    return this.settingsSignal().reportType;
+    return this.reportTypeSignal();
   }
 
   readonly disableSelectedTeamHighlightSignal = computed(

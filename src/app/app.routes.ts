@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import type { StatsContext } from '@shared/types/context.types';
 import { RouteSeoData } from '@shared/utils/seo.utils';
 import type { CareerListKind } from './career/career-list-state.service';
 
@@ -228,8 +229,8 @@ export const routes: Routes = [
       {
         path: '',
         loadComponent: () =>
-          import('./player-stats/player-stats.component').then(
-            (m) => m.PlayerStatsComponent
+          import('./dashboard-stats/dashboard-stats.component').then(
+            (m) => m.DashboardStatsComponent
           ),
         pathMatch: 'full',
       },
@@ -239,18 +240,19 @@ export const routes: Routes = [
           seo: playerStatsSeo,
         },
         loadComponent: () =>
-          import('./player-stats/player-stats.component').then(
-            (m) => m.PlayerStatsComponent
+          import('./dashboard-stats/dashboard-stats.component').then(
+            (m) => m.DashboardStatsComponent
           ),
       },
       {
         path: 'goalie-stats',
         data: {
+          statsContext: 'goalie' satisfies StatsContext,
           seo: goalieStatsSeo,
         },
         loadComponent: () =>
-          import('./goalie-stats/goalie-stats.component').then(
-            (m) => m.GoalieStatsComponent
+          import('./dashboard-stats/dashboard-stats.component').then(
+            (m) => m.DashboardStatsComponent
         ),
       },
       {

@@ -1,0 +1,12 @@
+@let table = view();
+<app-stats-table
+  [data]="table.rows"
+  [columns]="table.columns"
+  [defaultSortColumn]="table.sortColumn"
+  [loading]="table.loading"
+  [apiError]="table.apiError"
+  [selectRow]="true"
+  [isRowSelected]="isRowSelected"
+  [canSelectRow$]="canSelectRow$"
+  [onRowSelect]="onRowSelect"
+/>
