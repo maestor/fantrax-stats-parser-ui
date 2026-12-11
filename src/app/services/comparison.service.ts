@@ -1,8 +1,7 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { distinctUntilChanged, map, skip } from 'rxjs';
+import { skip } from 'rxjs';
 import { Player, Goalie } from './api.service';
-import { FilterService } from './filter.service';
 import { TeamService } from './team.service';
 import { SettingsService } from './settings.service';
 
@@ -14,7 +13,6 @@ export type OrderedComparison = {
 @Injectable({ providedIn: 'root' })
 export class ComparisonService {
   private readonly destroyRef = inject(DestroyRef);
-  private readonly filterService = inject(FilterService);
   private readonly teamService = inject(TeamService);
   private readonly settingsService = inject(SettingsService);
 
@@ -46,24 +44,8 @@ export class ComparisonService {
       .pipe(skip(1), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.clear());
 
-    // Clear on report type or season change (player filters)
-    this.filterService.playerFilters$
-      .pipe(
-        map((f) => `${f.reportType}-${f.season ?? ''}`),
-        distinctUntilChanged(),
-        skip(1),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => this.clear());
-
-    // Clear on report type or season change (goalie filters)
-    this.filterService.goalieFilters$
-      .pipe(
-        map((f) => `${f.reportType}-${f.season ?? ''}`),
-        distinctUntilChanged(),
-        skip(1),
-        takeUntilDestroyed(this.destroyRef),
-      )
+    toObservable(this.settingsService.statsFiltersSignal)
+      .pipe(skip(1), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.clear());
 
     // Clear on start-from-season change

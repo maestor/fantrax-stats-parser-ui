@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, WritableSignal, computed, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { ReportType } from './api.service';
 import { SettingsService } from './settings.service';
@@ -13,56 +13,55 @@ export interface FilterState {
   positionFilter: PositionFilter;
 }
 
+type ContextFilters = Pick<FilterState, 'statsPerGame' | 'minGames' | 'positionFilter'>;
+const DEFAULT_CONTEXT_FILTERS: ContextFilters = {
+  statsPerGame: false,
+  minGames: 0,
+  positionFilter: 'all',
+};
+
 @Injectable({
   providedIn: 'root',
 })
 export class FilterService {
   private readonly settingsService = inject(SettingsService);
 
-  private readonly playerFiltersState = signal<FilterState>(this.buildInitialFilterState());
-  private readonly goalieFiltersState = signal<FilterState>(this.buildInitialFilterState());
+  private readonly playerFiltersState = signal(DEFAULT_CONTEXT_FILTERS);
+  private readonly goalieFiltersState = signal(DEFAULT_CONTEXT_FILTERS);
 
-  readonly playerFiltersSignal = this.playerFiltersState.asReadonly();
-  readonly goalieFiltersSignal = this.goalieFiltersState.asReadonly();
+  readonly playerFiltersSignal = computed(() => ({
+    ...this.settingsService.statsFiltersSignal(),
+    ...this.playerFiltersState(),
+  }));
+  readonly goalieFiltersSignal = computed(() => ({
+    ...this.settingsService.statsFiltersSignal(),
+    ...this.goalieFiltersState(),
+  }));
   readonly playerFilters$ = toObservable(this.playerFiltersSignal);
   readonly goalieFilters$ = toObservable(this.goalieFiltersSignal);
 
   updatePlayerFilters(change: Partial<FilterState>): void {
-    this.playerFiltersState.update((current) => ({ ...current, ...change }));
-    this.syncGlobalFilters('players', change);
+    this.updateFilters(this.playerFiltersState, change);
   }
 
   updateGoalieFilters(change: Partial<FilterState>): void {
-    this.goalieFiltersState.update((current) => ({ ...current, ...change }));
-    this.syncGlobalFilters('goalies', change);
+    this.updateFilters(this.goalieFiltersState, change);
   }
 
-  private syncGlobalFilters(
-    source: 'players' | 'goalies',
+  private updateFilters(
+    state: WritableSignal<ContextFilters>,
     change: Partial<FilterState>
   ): void {
-    const hasSeason = Object.prototype.hasOwnProperty.call(change, 'season');
-    const hasReportType = Object.prototype.hasOwnProperty.call(change, 'reportType');
-    if (!hasSeason && !hasReportType) return;
-
-    if (hasSeason) this.settingsService.setSeason(change.season ?? null);
-    if (hasReportType) this.settingsService.setReportType(change.reportType!);
-
-    const globalChange: Partial<FilterState> = {};
-    if (hasSeason) globalChange.season = change.season;
-    if (hasReportType) globalChange.reportType = change.reportType;
-
-    const targetState = source === 'players' ? this.goalieFiltersState : this.playerFiltersState;
-    targetState.update((current) => ({ ...current, ...globalChange }));
+    const { season, reportType, ...contextChange } = change;
+    if (Object.hasOwn(change, 'season')) this.settingsService.setSeason(season ?? null);
+    if (reportType !== undefined) this.settingsService.setReportType(reportType);
+    if (Object.keys(contextChange).length) {
+      state.update((current) => ({ ...current, ...contextChange }));
+    }
   }
 
   resetPlayerFilters(): void {
-    this.playerFiltersState.update((current) => ({
-      ...current,
-      statsPerGame: false,
-      minGames: 0,
-      positionFilter: 'all',
-    }));
+    this.playerFiltersState.set(DEFAULT_CONTEXT_FILTERS);
   }
 
   resetGoalieFilters(): void {
@@ -77,15 +76,5 @@ export class FilterService {
     this.updatePlayerFilters({ reportType: 'regular', season: undefined });
     this.resetPlayerFilters();
     this.resetGoalieFilters();
-  }
-
-  private buildInitialFilterState(): FilterState {
-    return {
-      reportType: this.settingsService.reportType,
-      season: this.settingsService.season,
-      statsPerGame: false,
-      minGames: 0,
-      positionFilter: 'all',
-    };
   }
 }

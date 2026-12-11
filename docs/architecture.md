@@ -18,7 +18,7 @@ Career includes virtualized player/goalie lists, detail pages at `/career/player
 | Path | Owns |
 | --- | --- |
 | `src/app/base/` | Navigation and footer primitives |
-| `src/app/{player-stats,goalie-stats,category-stats}/` | Stats-tab data orchestration |
+| `src/app/{dashboard-stats,category-stats}/` | Shared skater and goalie stats view, and the separate category stats view |
 | `src/app/{career,draft,leaderboards}/` | Browse features |
 | `src/app/{player-route,goalie-route}/` | Direct-card route resolution |
 | `src/app/services/` | Shared state, HTTP/cache, platform, SEO, persistence |

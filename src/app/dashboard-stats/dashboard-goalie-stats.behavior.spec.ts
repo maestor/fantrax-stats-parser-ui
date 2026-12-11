@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/angular';
+import { of, throwError } from 'rxjs';
+import type { ApiParams } from '@services/api.service';
 
 import { AppComponent } from '../app.component';
 import {
@@ -11,7 +13,7 @@ import {
   slicedGoalies,
   waitForBehaviorAssertion,
 } from '../testing/behavior-test-utils';
-describe('GoalieStatsComponent — desktop user flow', { timeout: 60_000 }, () => {
+describe('Dashboard goalie stats — desktop user flow', { timeout: 60_000 }, () => {
   beforeEach(() => {
     polyfillJsdom();
     polyfillMatchMedia();
@@ -23,9 +25,14 @@ describe('GoalieStatsComponent — desktop user flow', { timeout: 60_000 }, () =
   });
 
   it('supports a goalie-only stats flow from page filters to the player card graphs tab', async () => {
+    const getGoalieData = vi.fn(({ reportType, season }: ApiParams) =>
+      reportType === 'playoffs' && season === undefined
+        ? throwError(() => new Error('Goalie stats unavailable'))
+        : of(slicedGoalies),
+    );
     const { fixture } = await render(
       AppComponent,
-      getBehaviorTestConfig({ isMobile: false, goalies: slicedGoalies })
+      getBehaviorTestConfig({ isMobile: false, getGoalieData })
     );
 
     const goalieStatsTab = await screen.findByRole(
@@ -37,6 +44,7 @@ describe('GoalieStatsComponent — desktop user flow', { timeout: 60_000 }, () =
 
     const goalieName = slicedGoalies[0].name;
     await screen.findByText(goalieName, {}, { timeout: 5000 });
+    expect(screen.queryByRole('columnheader', { name: /tableColumnShort\.gaa/ })).not.toBeInTheDocument();
     await openDashboardSettingsDrawer();
 
     expect(screen.queryByText('positionFilter.label')).not.toBeInTheDocument();
@@ -45,8 +53,9 @@ describe('GoalieStatsComponent — desktop user flow', { timeout: 60_000 }, () =
     fireEvent.click(reportCombobox);
     fireEvent.click(await screen.findByRole('option', { name: 'reportType.playoffs' }));
 
-    await vi.waitFor(() => {
+    await waitForBehaviorAssertion(fixture, () => {
       expect(reportCombobox).toHaveTextContent('reportType.playoffs');
+      expect(screen.getByText('table.apiUnavailable')).toBeInTheDocument();
     });
 
     const seasonCombobox = screen.getByRole('combobox', { name: /season\.selector/ });
@@ -55,7 +64,11 @@ describe('GoalieStatsComponent — desktop user flow', { timeout: 60_000 }, () =
 
     await waitForBehaviorAssertion(fixture, () => {
       expect(seasonCombobox).toHaveTextContent('2023-2024');
+      expect(screen.getByRole('columnheader', { name: /tableColumnShort\.gaa/ })).toBeInTheDocument();
+      expect(screen.getByText(goalieName)).toBeInTheDocument();
+      expect(screen.queryByText('table.apiUnavailable')).not.toBeInTheDocument();
     });
+    getGoalieData.mockClear();
     const statsModeToggle = screen.getByRole('switch', { name: 'statsModeToggle' });
     fireEvent.click(statsModeToggle);
 
@@ -63,6 +76,7 @@ describe('GoalieStatsComponent — desktop user flow', { timeout: 60_000 }, () =
       expect(statsModeToggle).toHaveAttribute('aria-checked', 'true');
       expect(screen.queryByText('tableColumnShort.score')).not.toBeInTheDocument();
       expect(screen.getByText('tableColumnShort.scoreAdjustedByGames')).toBeInTheDocument();
+      expect(getGoalieData).toHaveBeenCalledExactlyOnceWith({ reportType: 'playoffs', season: 2023 });
     });
 
     await closeDashboardSettingsDrawer(fixture);

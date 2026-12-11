@@ -17,7 +17,7 @@ import {
   waitForBehaviorAssertion,
 } from '../../../testing/behavior-test-utils';
 import { ApiService } from '@services/api.service';
-import type { Goalie, Player, Season } from '@services/api.service';
+import type { ApiParams, Goalie, Player, Season } from '@services/api.service';
 import { FilterService } from '@services/filter.service';
 import { TeamService } from '@services/team.service';
 import { TeamSwitcherComponent } from './team-switcher.component';
@@ -101,16 +101,17 @@ describe('TeamSwitcherComponent — desktop user flow', { timeout: 60_000 }, () 
     });
   });
 
-  it('clears stale combined rows while the new team start season is still resolving, then shows the new team data', async () => {
+  it('ignores a pending all-season response after switching teams and waits for the new oldest season', async () => {
     const dallasSeasons$ = new Subject<Season[]>();
+    const pendingPlayoffPlayers$ = new Subject<Player[]>();
     const dallasPlayers = [
       { ...slicedPlayers[0], id: 'dallas-demo', name: 'Dallas Demo' },
     ] as unknown as Player[];
-    const getPlayerData = vi.fn((params: { teamId?: string }) =>
-      params.teamId === '29'
-        ? of(dallasPlayers)
-        : of(slicedPlayers as unknown as Player[])
-    );
+    const getPlayerData = vi.fn(({ teamId, reportType }: ApiParams) => {
+      if (teamId === '29') return of(dallasPlayers);
+      if (reportType === 'playoffs') return pendingPlayoffPlayers$;
+      return of(slicedPlayers as unknown as Player[]);
+    });
 
     const { fixture } = await render(
       AppComponent,
@@ -125,14 +126,29 @@ describe('TeamSwitcherComponent — desktop user flow', { timeout: 60_000 }, () 
     await screen.findByText(slicedPlayers[0].name, {}, { timeout: 5_000 });
     await openDashboardSettingsDrawer();
 
+    const reportCombobox = screen.getByRole('combobox', { name: /reportType\.selector/ });
+    fireEvent.click(reportCombobox);
+    fireEvent.click(await screen.findByRole('option', { name: 'reportType.playoffs' }));
+    await waitForBehaviorAssertion(fixture, () => {
+      expect(getPlayerData).toHaveBeenLastCalledWith({
+        reportType: 'playoffs', season: undefined, startFrom: 2012,
+      });
+      expect(screen.getByText(slicedPlayers[0].name)).toBeInTheDocument();
+    });
+
     const teamCombobox = screen.getByRole('combobox', { name: /team\.selector/ });
     fireEvent.click(teamCombobox);
     fireEvent.click(await screen.findByRole('option', { name: 'Dallas Stars' }));
 
     await waitForBehaviorAssertion(fixture, () => {
-      expect(screen.queryByText(slicedPlayers[0].name)).not.toBeInTheDocument();
-      expect(screen.queryByText('Dallas Demo')).not.toBeInTheDocument();
+      expect(screen.getByText('table.loading')).toBeInTheDocument();
+      expect(getPlayerData).toHaveBeenCalledTimes(2);
     });
+
+    pendingPlayoffPlayers$.next(slicedPlayers as unknown as Player[]);
+    pendingPlayoffPlayers$.complete();
+    fixture.detectChanges();
+    expect(screen.queryByText(slicedPlayers[0].name)).not.toBeInTheDocument();
 
     dallasSeasons$.next([{ season: 2015, text: '2015-2016' } as Season]);
     dallasSeasons$.complete();
@@ -140,6 +156,8 @@ describe('TeamSwitcherComponent — desktop user flow', { timeout: 60_000 }, () 
     await waitForBehaviorAssertion(fixture, () => {
       expect(teamCombobox).toHaveTextContent('Dallas Stars');
       expect(screen.queryByText(slicedPlayers[0].name)).not.toBeInTheDocument();
+      expect(screen.getByText('Dallas Demo')).toBeInTheDocument();
+      expect(getPlayerData).toHaveBeenCalledTimes(3);
       expect(getPlayerData).toHaveBeenCalledWith(
         expect.objectContaining({ teamId: '29', startFrom: 2015 })
       );

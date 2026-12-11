@@ -9,7 +9,7 @@ Source: [src/app/services](../src/app/services). Read actual signatures and adja
 | `StatsService` | Converts fetched counting totals to per-game values (two decimals), preserves fixed fields, uses `scoreAdjustedByGames` as per-game score |
 | `SettingsService` | Field-validated preferences in `localStorage` key `fantrax.settings`; ignores storage failures |
 | `TeamService` | Selected-team state shared across routes and persisted through settings |
-| `FilterService` | Independent player/goalie filters; globally synchronized season/report type |
+| `FilterService` | Composes independent player/goalie filters with season and report type from settings |
 | `StartFromSeasonSyncService` | Team-specific oldest-season default, normalization and persistence; season lookups only while stats mode is active |
 | `ComparisonService` | Up to two selections; clears on team, season, report type, or start-from-season changes |
 | `DrawerContextService` | Route-specific drawer mode |

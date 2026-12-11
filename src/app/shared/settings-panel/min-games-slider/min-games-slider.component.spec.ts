@@ -40,12 +40,18 @@ describe('MinGamesSliderComponent — player stats user flow', { timeout: 60_000
     id: 'high-games-player',
     name: 'High Games Player',
     games: 10,
+    position: 'F',
+    score: 123.4,
+    scoreAdjustedByGames: 12.34,
+    scoreByPosition: undefined,
+    scoreByPositionAdjustedByGames: undefined,
   } as unknown as Player;
   const lowGamesPlayer = {
     ...slicedPlayers[1],
     id: 'low-games-player',
     name: 'Low Games Player',
     games: 6,
+    position: 'F',
   } as unknown as Player;
 
   beforeEach(() => {
@@ -57,7 +63,7 @@ describe('MinGamesSliderComponent — player stats user flow', { timeout: 60_000
     localStorage.clear();
   });
 
-  it('filters the player table when the minimum games threshold increases', async () => {
+  it('keeps the position score fallback and slider maximum when the minimum games threshold increases', async () => {
     const { fixture } = await render(
       AppComponent,
       getBehaviorTestConfig({
@@ -71,6 +77,7 @@ describe('MinGamesSliderComponent — player stats user flow', { timeout: 60_000
     expect(within(playerTable).getByText(lowGamesPlayer.name)).toBeInTheDocument();
 
     await openDashboardSettingsDrawer();
+    fireEvent.click(screen.getByRole('radio', { name: 'positionFilter.forwards' }));
 
     const minGamesSlider = await screen.findByRole('slider', {
       name: 'minGamesSlider.ariaLabel',
@@ -82,8 +89,11 @@ describe('MinGamesSliderComponent — player stats user flow', { timeout: 60_000
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(minGamesSlider).toHaveValue('7');
+      expect(minGamesSlider).toHaveAttribute('max', '10');
       expect(within(playerTable).getByText(highGamesPlayer.name)).toBeInTheDocument();
       expect(within(playerTable).queryByText(lowGamesPlayer.name)).not.toBeInTheDocument();
+      expect(within(playerTable).getByRole('cell', { name: '123.4' })).toBeInTheDocument();
+      expect(within(playerTable).getByRole('cell', { name: '12.34' })).toBeInTheDocument();
     });
   });
 
