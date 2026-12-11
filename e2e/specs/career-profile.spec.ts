@@ -190,9 +190,7 @@ test('career copy icon confirms in a temporary tooltip without moving page conte
   await expect(copyButton).toHaveAccessibleDescription(fi('career.profile.copied'));
   await expect(copyButton).toBeFocused();
   expect((await overview.boundingBox())!.y).toBe(before!.y);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    `http://localhost:4200/career/${profile.list}/${profile.slug}`,
-  );
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
   await expect(tooltip).not.toBeVisible({ timeout: 4000 });
   await copyButton.hover();
   await expect(tooltip).toHaveText(fi('career.profile.copyLink'));

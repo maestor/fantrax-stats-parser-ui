@@ -21,8 +21,8 @@ Use `intelligence-testing` to choose realistic behavior coverage, then apply the
 
 - Component/service tests normally use full-suite commands. Isolated unit debugging requires an explicit user request; focused E2E iteration is allowed above.
 - Run one heavy suite at a time. Allow about two minutes between repeated verify runs; coordinate competing servers/system load.
-- Local Playwright uses the user's API at `localhost:3000`. If unavailable, ask the user to start it; do not substitute CI fixtures.
-- Prefer local Playwright runs outside the sandbox. Playwright starts/reuses `npm start` on `localhost:4200`; headed mode still uses this webServer setup.
+- Run local Playwright against a real [local API](development.md#local-api). Start the sibling API yourself when needed and use a free alternate port when 3000 belongs to another session. CI fixtures are for CI reproduction.
+- Prefer local Playwright runs outside the sandbox. Playwright uses frontend port 4200 by default and can reuse an existing dev server for default API runs. With `FFHL_DEV_API_URL` set, Playwright starts a fresh frontend so the API override takes effect. Use `FFHL_DEV_UI_PORT` when the default frontend port is occupied.
 - Do not set `CI=true` for routine local E2E. For explicit CI reproduction, port 4200 must be free; ask the user to stop their frontend if it occupies that port.
 - Use `agent-browser` only for manual inspection with real styling/theming risk; close it afterward. Playwright owns automated E2E/performance coverage. See [styling](styling.md) for the visual matrix.
 

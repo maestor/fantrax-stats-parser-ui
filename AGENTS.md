@@ -27,6 +27,7 @@ Explicit user instructions override repository and skill defaults.
 - UI work must preserve keyboard access, visible/predictable focus, meaningful labels, and non-focusable hidden content. Read [accessibility](docs/accessibility.md) for affected interaction patterns.
 - For styling, read [styling](docs/styling.md) before editing; check light/dark mode and relevant responsive widths before review.
 - For tests, read [testing](docs/testing.md), including local resource limits, backend ownership, and CI fixture rules.
+- Start the sibling API yourself when local checks need it. Follow the [local API instructions](docs/development.md#local-api) to choose a free port, point the UI at it, and stop your own server after the checks.
 
 ## Documentation maintenance
 

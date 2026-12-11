@@ -4,7 +4,7 @@
 
 ## API and deployment
 
-Development uses `src/environments/environment.ts` → `http://localhost:3000`. Production uses `environment.production.ts` → `/api`.
+Development defaults to `http://localhost:3000`. Production uses `/api`.
 
 Vercel selects the Node.js version for builds and functions from `engines.node` in [package.json](../package.json).
 
@@ -23,6 +23,29 @@ When adding an API endpoint used by the frontend, update the proxy allowlist and
 Example origins: `https://ffhl-stats.vercel.app,https://ffhl-stats-*-development.vercel.app`. Redeploy after changing environment variables.
 
 Do not add `"type": "module"` to this UI package: it breaks the Vercel proxy. Use `.mjs` for individual ESM config files. The sibling API has its own package-level ESM setup.
+
+## Local API
+
+Check listeners with `lsof -nP -iTCP:3000 -sTCP:LISTEN` and check API health with `curl -fsS http://localhost:3000/health`. If a sandboxed request fails against an existing listener, retry outside the sandbox before treating it as unavailable.
+
+Start the sibling API from `../node-fantrax-stats-parser` using its existing local setup. Use port 3000 when free, or choose a free port such as 3001 when another session owns 3000. Use the single-server command for agent-run checks so it is straightforward to stop afterward.
+
+```sh
+PORT=3001 node --import tsx src/server.ts
+```
+
+Wait for `curl -fsS http://localhost:3001/health` to succeed and verify a data endpoint needed for the task. The [API quick start](../../node-fantrax-stats-parser/README.md#quick-start) covers dependency and local data setup if the checkout needs it.
+
+From the UI repository, use the matching API URL. Omit the override for port 3000.
+
+```sh
+FFHL_DEV_API_URL=http://localhost:3001 npm run e2e
+FFHL_DEV_API_URL=http://localhost:3001 FFHL_DEV_UI_PORT=4201 npm run e2e  # if 4200 is busy
+npm start -- --define 'FFHL_DEV_API_URL="http://localhost:3001"'        # standalone UI
+FFHL_DEV_API_URL=http://localhost:3001 npm run e2e:capture-fixtures     # when refreshing fixtures
+```
+
+Stop only the processes you started for the checks. Leave existing listeners running.
 
 ## API types
 

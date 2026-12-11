@@ -8,7 +8,7 @@
  * Usage:
  *   npx tsx e2e/scripts/capture-fixtures.ts
  *
- * Requires the backend running on http://localhost:3000
+ * Uses http://localhost:3000 by default. Set FFHL_DEV_API_URL for another port.
  */
 
 import { writeFileSync, mkdirSync } from 'fs';
@@ -17,8 +17,9 @@ import { fileURLToPath } from 'url';
 import { CAREER_HIGHLIGHT_CARD_TYPES } from '../../src/app/career/highlights/career-highlights.constants';
 import { CAREER_DRAFT_PROFILES, CAREER_HISTORY_ONLY_PROFILES, CAREER_POPUP_PROFILES, CAREER_PROFILES } from '../config/career-profiles';
 import type { components } from '../../src/app/services/api.types.generated';
+import { environment } from '../../src/environments/environment';
 
-const API_URL = 'http://localhost:3000';
+const API_URL = process.env['FFHL_DEV_API_URL'] ?? environment.apiUrl;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = join(__dirname, '..', 'fixtures', 'data');
 

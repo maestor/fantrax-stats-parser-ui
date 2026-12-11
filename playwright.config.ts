@@ -1,5 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { environment } from './src/environments/environment';
+
+const devApiUrl = process.env['FFHL_DEV_API_URL'];
+const devUiPort = process.env['FFHL_DEV_UI_PORT'] ?? '4200';
+const baseURL = `http://localhost:${process.env['CI'] ? '4200' : devUiPort}`;
+
 /**
  * Read environment variables from file.
  * https://github.com/motdotla/dotenv
@@ -28,7 +34,7 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: 'http://localhost:4200',
+    baseURL,
 
     /* CI uses route-mocked API responses, so service workers must stay out of the way. */
     serviceWorkers: process.env['CI'] ? 'block' : 'allow',
@@ -41,14 +47,18 @@ export default defineConfig({
   webServer: process.env['CI']
     ? {
         command: 'npx serve dist/fantrax-stats-parser-ui/browser -s -l 4200',
-        url: 'http://localhost:4200',
+        url: baseURL,
         reuseExistingServer: false,
         timeout: 30000,
       }
     : {
-        command: 'npm start',
-        url: 'http://localhost:4200',
-        reuseExistingServer: true,
+        command: 'npm start -- --define "$FFHL_DEV_API_DEFINE"',
+        env: {
+          PORT: devUiPort,
+          FFHL_DEV_API_DEFINE: `FFHL_DEV_API_URL=${JSON.stringify(devApiUrl ?? environment.apiUrl)}`,
+        },
+        url: baseURL,
+        reuseExistingServer: !devApiUrl,
         timeout: 120000,
       },
 
