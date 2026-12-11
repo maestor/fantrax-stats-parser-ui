@@ -1,22 +1,23 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import { Subject } from 'rxjs';
 import { TranslateTestingModule } from '@testing/translate-testing';
-import { CareerPlayersComponent } from './career-players.component';
+import { CareerListComponent } from '../list/career-list.component';
 import { ApiService, CareerPlayerListItem } from '@services/api.service';
 import { FooterVisibilityService } from '@services/footer-visibility.service';
 import { careerPlayersFixture, polyfillJsdom, provideDisabledMaterialAnimations } from '../../testing/behavior-test-utils';
 
-describe('CareerPlayersComponent', () => {
+describe('CareerListComponent (players)', () => {
   beforeEach(() => polyfillJsdom());
 
   async function setup() {
     const response = new Subject<CareerPlayerListItem[]>();
-    const view = await render(CareerPlayersComponent, {
+    const view = await render(CareerListComponent, {
       imports: [TranslateTestingModule],
       providers: [
         provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { careerListKind: 'players' } } } },
         provideDisabledMaterialAnimations(),
         { provide: ApiService, useValue: { getCareerPlayers: () => response } },
       ],
@@ -53,6 +54,21 @@ describe('CareerPlayersComponent', () => {
     const row = within(link.closest('[role="row"]') as HTMLElement);
     expect(row.getAllByRole('cell', { name: '-' })).toHaveLength(2);
     expect(row.getAllByRole('cell', { name: '0' })).toHaveLength(8);
+  });
+
+  it('sorts by the skater name while displaying the position prefix', async () => {
+    const { response } = await setup();
+    const player = careerPlayersFixture[0];
+    response.next([
+      { ...player, id: 'zulu', name: 'Zulu Skater', position: 'D' },
+      { ...player, id: 'alpha', name: 'Alpha Skater', position: 'F' },
+    ]);
+
+    await screen.findByRole('link', { name: 'F Alpha Skater' });
+    expect(screen.getAllByRole('link').map((link) => link.textContent?.trim())).toEqual([
+      'F Alpha Skater',
+      'D Zulu Skater',
+    ]);
   });
 
   it('finishes loading with the empty state for an empty response', async () => {
