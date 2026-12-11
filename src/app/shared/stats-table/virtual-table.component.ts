@@ -5,7 +5,9 @@ import {
   DestroyRef,
   ElementRef,
   ViewChild,
-  effect,
+  computed,
+  OnChanges,
+  SimpleChanges,
   inject,
   input,
   output,
@@ -59,34 +61,23 @@ export interface VirtualTableBrowseState {
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './virtual-table.component.scss',
 })
-export class VirtualTableComponent implements AfterViewInit {
+export class VirtualTableComponent implements AfterViewInit, OnChanges {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly dataInput = input.required<TableRow[]>({ alias: 'data' });
-  readonly columnsInput = input.required<Column[]>({ alias: 'columns' });
-  readonly defaultSortColumnInput = input('name', { alias: 'defaultSortColumn' });
-  readonly loadingInput = input(false, { alias: 'loading' });
-  readonly apiErrorInput = input(false, { alias: 'apiError' });
-  readonly searchLabelKeyInput = input('table.playerSearch', { alias: 'searchLabelKey' });
-  readonly formatCellInput = input<
+  readonly data = input.required<TableRow[]>();
+  readonly columns = input.required<Column[]>();
+  readonly defaultSortColumn = input('name');
+  readonly loading = input(false);
+  readonly apiError = input(false);
+  readonly searchLabelKey = input('table.playerSearch');
+  readonly formatCell = input<
     ((row: TableRow, column: string, value: number | string | undefined) => string) | undefined
-  >(undefined, { alias: 'formatCell' });
+  >(undefined);
   readonly rowLink = input<((row: TableRow) => string[]) | null>(null);
   readonly browseState = input<VirtualTableBrowseState | null>(null);
   readonly browseStateChange = output<VirtualTableBrowseState>();
   private restoredBrowseState = false;
-
-  data: TableRow[] = [];
-  defaultSortColumn = 'name';
-  loading = false;
-  apiError = false;
-  searchLabelKey = 'table.playerSearch';
-  formatCell?: (
-    row: TableRow,
-    column: string,
-    value: number | string | undefined,
-  ) => string;
 
   @ViewChild(MatSort) sort?: MatSort;
   @ViewChild(CdkVirtualScrollViewport) viewport?: CdkVirtualScrollViewport;
@@ -99,64 +90,40 @@ export class VirtualTableComponent implements AfterViewInit {
   readonly instructionsId = 'career-table-instructions';
 
   activeRowIndex = 0;
-  dynamicColumns: Column[] = [];
-  displayedFields: string[] = [];
-  gridTemplateColumns = '';
   filteredRows: TableRow[] = [];
   headerScrollbarOffset = 0;
-  tableMinWidth = 0;
+
+  readonly gridLayout = computed(() => {
+    const fields = [ROW_NUMBER_COLUMN, ...this.columns().map((column) => column.field)];
+    const tracks = fields.map((field) => this.resolveColumnTrack(field));
+    return {
+      minWidth: tracks.reduce((sum, column) => sum + column.minWidth, 0),
+      templateColumns: tracks.map((column) => column.track).join(' '),
+    };
+  });
 
   private filterValue = '';
   private initialized = false;
-  private previousData?: TableRow[];
-  private previousColumns?: Column[];
-  private previousDefaultSortColumn?: string;
   private resizeRafId: ReturnType<typeof requestAnimationFrame> | null = null;
 
   constructor() {
-    effect(() => {
-      const data = this.dataInput();
-      const columns = this.columnsInput();
-      const defaultSortColumn = this.defaultSortColumnInput();
-      const loading = this.loadingInput();
-      const apiError = this.apiErrorInput();
-      const searchLabelKey = this.searchLabelKeyInput();
-      const formatCell = this.formatCellInput();
-
-      const dataChanged = data !== this.previousData;
-      const columnsChanged = columns !== this.previousColumns;
-      const defaultSortChanged = defaultSortColumn !== this.previousDefaultSortColumn;
-
-      this.data = data;
-      this.defaultSortColumn = defaultSortColumn;
-      this.loading = loading;
-      this.apiError = apiError;
-      this.searchLabelKey = searchLabelKey;
-      this.formatCell = formatCell;
-
-      if (columnsChanged) {
-        this.dynamicColumns = columns;
-        this.displayedFields = this.buildDisplayedFields();
-        this.gridTemplateColumns = this.buildGridTemplateColumns();
-      }
-
-      if (this.sort && defaultSortChanged) {
-        this.applyDefaultSort();
-      }
-
-      if (dataChanged || defaultSortChanged) {
-        this.recomputeRows(true);
-      }
-
-      this.previousData = data;
-      this.previousColumns = columns;
-      this.previousDefaultSortColumn = defaultSortColumn;
-      this.restoreBrowseState();
-    });
-
     this.destroyRef.onDestroy(() => {
       if (this.resizeRafId !== null) cancelAnimationFrame(this.resizeRafId);
     });
+  }
+
+  ngOnChanges(changes: SimpleChanges<VirtualTableComponent>): void {
+    if (changes.defaultSortColumn) {
+      this.applyDefaultSort();
+    }
+
+    if (changes.data || changes.defaultSortColumn) {
+      this.recomputeRows(true);
+    }
+
+    if (changes.data || changes.browseState) {
+      this.restoreBrowseState();
+    }
   }
 
   ngAfterViewInit(): void {
@@ -204,7 +171,8 @@ export class VirtualTableComponent implements AfterViewInit {
 
   formatValue(row: TableRow, field: string): string {
     const value = this.getCellValue(row, field);
-    return this.formatCell ? this.formatCell(row, field, value) : formatStatDisplayValue(field, value);
+    const formatter = this.formatCell();
+    return formatter ? formatter(row, field, value) : formatStatDisplayValue(field, value);
   }
 
   filterItems(event: Event): void {
@@ -299,7 +267,7 @@ export class VirtualTableComponent implements AfterViewInit {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     this.browseStateChange.emit({
       search: this.searchInput?.nativeElement.value ?? '',
-      sortColumn: this.sort?.active ?? this.defaultSortColumn,
+      sortColumn: this.sort?.active ?? this.defaultSortColumn(),
       sortDirection: this.sort?.direction ?? 'asc',
       activeId: this.trackRow(index, row),
       scrollOffset: this.viewport?.measureScrollOffset() ?? 0,
@@ -308,7 +276,7 @@ export class VirtualTableComponent implements AfterViewInit {
 
   private restoreBrowseState(): void {
     const state = this.browseState();
-    if (!state || this.restoredBrowseState || !this.initialized || !this.data.length) return;
+    if (!state || this.restoredBrowseState || !this.initialized || !this.data().length) return;
     this.restoredBrowseState = true;
     this.filterValue = state.search.trim().toLowerCase();
     if (this.searchInput) this.searchInput.nativeElement.value = state.search;
@@ -324,20 +292,17 @@ export class VirtualTableComponent implements AfterViewInit {
   }
 
   private applyDefaultSort(): void {
-    if (!this.sort || !this.defaultSortColumn) {
+    const column = this.defaultSortColumn();
+    if (!this.sort || !column) {
       return;
     }
 
-    this.sort.active = this.defaultSortColumn;
+    this.sort.active = column;
     this.sort.direction = 'asc';
   }
 
-  private buildDisplayedFields(): string[] {
-    return [ROW_NUMBER_COLUMN, ...this.dynamicColumns.map((column) => column.field)];
-  }
-
   private recomputeRows(resetScroll: boolean): void {
-    const filtered = this.data.filter((row) => this.matchesFilter(row));
+    const filtered = this.data().filter((row) => this.matchesFilter(row));
     this.filteredRows = this.sortRows(filtered);
     this.activeRowIndex = Math.min(this.activeRowIndex, Math.max(0, this.filteredRows.length - 1));
 
@@ -362,7 +327,7 @@ export class VirtualTableComponent implements AfterViewInit {
   }
 
   private sortRows(rows: TableRow[]): TableRow[] {
-    const active = this.sort?.active || this.defaultSortColumn;
+    const active = this.sort?.active || this.defaultSortColumn();
     const direction = (this.sort?.direction || 'desc') as SortDirection;
 
     if (!active || !direction) {
@@ -396,12 +361,6 @@ export class VirtualTableComponent implements AfterViewInit {
     }
 
     return String(left).localeCompare(String(right), 'fi', { sensitivity: 'base' });
-  }
-
-  private buildGridTemplateColumns(): string {
-    const columnTracks = this.displayedFields.map((field) => this.resolveColumnTrack(field));
-    this.tableMinWidth = columnTracks.reduce((sum, column) => sum + column.minWidth, 0);
-    return columnTracks.map((column) => column.track).join(' ');
   }
 
   private resolveColumnTrack(field: string): { minWidth: number; track: string } {
