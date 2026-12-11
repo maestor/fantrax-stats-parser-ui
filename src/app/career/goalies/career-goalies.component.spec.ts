@@ -1,22 +1,23 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import { Subject } from 'rxjs';
 import { TranslateTestingModule } from '@testing/translate-testing';
-import { CareerGoaliesComponent } from './career-goalies.component';
+import { CareerListComponent } from '../list/career-list.component';
 import { ApiService, CareerGoalieListItem } from '@services/api.service';
 import { FooterVisibilityService } from '@services/footer-visibility.service';
 import { careerGoaliesFixture, polyfillJsdom, provideDisabledMaterialAnimations } from '../../testing/behavior-test-utils';
 
-describe('CareerGoaliesComponent', () => {
+describe('CareerListComponent (goalies)', () => {
   beforeEach(() => polyfillJsdom());
 
   async function setup() {
     const response = new Subject<CareerGoalieListItem[]>();
-    const view = await render(CareerGoaliesComponent, {
+    const view = await render(CareerListComponent, {
       imports: [TranslateTestingModule],
       providers: [
         provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { careerListKind: 'goalies' } } } },
         provideDisabledMaterialAnimations(),
         { provide: ApiService, useValue: { getCareerGoalies: () => response } },
       ],

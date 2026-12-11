@@ -10,7 +10,7 @@
     (itemSelected)="scrollToSection($event)"
   />
 
-  @for (section of sections; track section.id) {
+  @for (section of sections(); track section.id) {
     <section
       class="draft-statistics-section"
       [attr.id]="section.anchorId"
@@ -35,8 +35,8 @@
             [valueColumnLabelKey]="card.valueColumnLabelKey"
             [showDetails]="false"
             [rows]="card.rows"
-            [loading]="loading"
-            [apiError]="apiError"
+            [loading]="loading()"
+            [apiError]="apiError()"
             [skip]="card.skip"
             [take]="pageSize"
             [total]="card.total"

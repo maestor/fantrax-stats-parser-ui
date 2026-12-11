@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { RouteSeoData } from '@shared/utils/seo.utils';
+import type { CareerListKind } from './career/career-list-state.service';
 
 const careerSeo: RouteSeoData = {
   sectionKey: 'nav.playerCareers',
@@ -120,25 +121,27 @@ export const routes: Routes = [
       {
         path: 'players',
         data: {
+          careerListKind: 'players' satisfies CareerListKind,
           seo: {
             tabKey: 'career.tabs.players',
           } satisfies RouteSeoData,
         },
         loadComponent: () =>
-          import('./career/players/career-players.component').then(
-            (m) => m.CareerPlayersComponent
+          import('./career/list/career-list.component').then(
+            (m) => m.CareerListComponent
           ),
       },
       {
         path: 'goalies',
         data: {
+          careerListKind: 'goalies' satisfies CareerListKind,
           seo: {
             tabKey: 'career.tabs.goalies',
           } satisfies RouteSeoData,
         },
         loadComponent: () =>
-          import('./career/goalies/career-goalies.component').then(
-            (m) => m.CareerGoaliesComponent
+          import('./career/list/career-list.component').then(
+            (m) => m.CareerListComponent
           ),
       },
       {

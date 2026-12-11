@@ -1,13 +1,13 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
   DestroyRef,
   OnInit,
   PLATFORM_ID,
-  effect,
+  computed,
   inject,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -18,15 +18,15 @@ import { ApiService, EntryDraftTeamGroup } from '@services/api.service';
 import { FooterVisibilityService } from '@services/footer-visibility.service';
 import { SettingsService } from '@services/settings.service';
 import { SectionJumpNavComponent } from '@shared/section-jump-nav/section-jump-nav.component';
+import { scrollToSection } from '@shared/section-jump-nav/section-jump-nav.utils';
 import { TableCardComponent } from '@shared/table-card/table-card.component';
 import { TableCardRow } from '@shared/table-card/table-card.types';
-import { deriveTiedRanks, formatTiedRankLabel } from '@shared/utils/rank.utils';
+import { deriveTiedRanks, tableCardRankLabel } from '@shared/utils/rank.utils';
 
 import {
   DRAFT_STATISTICS_CARD_IDS,
   DraftStatisticsCardId,
   DRAFT_STATISTICS_SECTIONS,
-  DraftStatisticsSectionId,
 } from './draft-statistics.constants';
 
 const PAGE_SIZE = 10;
@@ -43,7 +43,6 @@ const draftStatisticPercentFormatter = new Intl.NumberFormat('fi-FI', {
 type SortDirection = 'asc' | 'desc';
 
 type DraftStatisticDefinition = {
-  readonly id: DraftStatisticsCardId;
   readonly titleKey: string;
   readonly descriptionKey: string;
   readonly valueColumnLabelKey: string;
@@ -53,33 +52,10 @@ type DraftStatisticDefinition = {
 };
 
 type DraftStatisticSourceRow = {
-  readonly key: string;
   readonly teamId: string;
   readonly teamName: string;
   readonly value: number | string;
   readonly rawValue: number;
-  readonly displayRank: number;
-  readonly tieRank: boolean;
-};
-
-type DraftStatisticsCard = {
-  readonly id: DraftStatisticsCardId;
-  readonly titleKey: string;
-  readonly descriptionKey: string;
-  readonly valueColumnLabelKey: string;
-  readonly allRows: readonly DraftStatisticSourceRow[];
-  readonly rows: readonly TableCardRow[];
-  readonly skip: number;
-  readonly total: number;
-};
-
-type DraftStatisticsSection = {
-  readonly id: DraftStatisticsSectionId;
-  readonly titleKey: string;
-  readonly descriptionKey: string;
-  readonly anchorId: string;
-  readonly headingId: string;
-  readonly cards: readonly DraftStatisticsCard[];
 };
 
 const draftStatisticsSectionDefinitions = DRAFT_STATISTICS_SECTIONS.map((section) => ({
@@ -88,10 +64,7 @@ const draftStatisticsSectionDefinitions = DRAFT_STATISTICS_SECTIONS.map((section
   headingId: `draft-statistics-section-${section.id}-heading`,
 }));
 
-const draftStatisticDefinitionsById: Record<
-  DraftStatisticsCardId,
-  Omit<DraftStatisticDefinition, 'id'>
-> = {
+const draftStatisticDefinitions: Record<DraftStatisticsCardId, DraftStatisticDefinition> = {
   'total-picks': {
     titleKey: 'draft.statistics.cards.totalPicks.title',
     descriptionKey: 'draft.statistics.cards.totalPicks.description',
@@ -189,11 +162,6 @@ const draftStatisticDefinitionsById: Record<
   },
 };
 
-const draftStatisticDefinitions: readonly DraftStatisticDefinition[] = DRAFT_STATISTICS_CARD_IDS.map((id) => ({
-  id,
-  ...draftStatisticDefinitionsById[id],
-}));
-
 @Component({
   selector: 'app-draft-statistics',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -204,60 +172,76 @@ const draftStatisticDefinitions: readonly DraftStatisticDefinition[] = DRAFT_STA
 export class DraftStatisticsComponent implements OnInit {
   private readonly document = inject(DOCUMENT);
   private readonly apiService = inject(ApiService);
-  private readonly changeDetectorRef = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly footerVisibilityService = inject(FooterVisibilityService);
   private readonly settingsService = inject(SettingsService);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly translate = inject(TranslateService);
   private readonly draftGroups = signal<EntryDraftTeamGroup[]>([]);
-  private readonly selectedTeamId = this.settingsService.selectedTeamIdSignal;
-  private readonly disableSelectedTeamHighlight =
-    this.settingsService.disableSelectedTeamHighlightSignal;
-
+  private readonly requestStatus = signal<'loading' | 'loaded' | 'error'>('loading');
+  readonly loading = computed(() => this.requestStatus() === 'loading');
+  readonly apiError = computed(() => this.requestStatus() === 'error');
   readonly pageSize = PAGE_SIZE;
-  readonly sectionLinks = draftStatisticsSectionDefinitions;
   readonly jumpNavItems = draftStatisticsSectionDefinitions.map((section) => ({
     id: section.anchorId,
     labelKey: section.titleKey,
   }));
 
-  sections: DraftStatisticsSection[] = this.createInitialSections();
-  loading = true;
-  apiError = false;
-  highlightedTeamId: string | null = null;
-  private footerVisibilityCycle = 0;
+  private readonly rankedCards = computed(() => {
+    const groups = this.draftGroups();
+    return new Map(DRAFT_STATISTICS_CARD_IDS.map((id) => [
+      id,
+      this.rankRows(groups, draftStatisticDefinitions[id]),
+    ]));
+  });
 
-  constructor() {
-    effect(() => {
-      const groups = this.draftGroups();
-      const selectedTeamId = this.selectedTeamId();
-      const disableSelectedTeamHighlight = this.disableSelectedTeamHighlight();
-      const highlightedTeamId = this.getEffectiveHighlightedTeamId(
-        groups,
-        selectedTeamId,
-        disableSelectedTeamHighlight,
-      );
+  private readonly highlightSettings = computed(() => ({
+    selectedTeamId: this.settingsService.selectedTeamIdSignal(),
+    disabled: this.settingsService.disableSelectedTeamHighlightSignal(),
+  }));
 
-      this.highlightedTeamId = highlightedTeamId;
-      this.sections = groups.length === 0
-        ? this.createInitialSections()
-        : this.buildSections(groups, highlightedTeamId);
-      this.changeDetectorRef.markForCheck();
-    });
-  }
+  private readonly pageOffsets = linkedSignal(() => {
+    const { selectedTeamId, disabled } = this.highlightSettings();
+    return new Map(Array.from(this.rankedCards(), ([id, rows]) => {
+      const index = disabled ? -1 : rows.findIndex((row) => row.teamId === selectedTeamId);
+      return [id, Math.floor(Math.max(index, 0) / PAGE_SIZE) * PAGE_SIZE];
+    }));
+  });
 
-  get cards(): DraftStatisticsCard[] {
-    return this.sections.flatMap((section) => [...section.cards]);
-  }
+  readonly sections = computed(() => {
+    const rankedCards = this.rankedCards();
+    const offsets = this.pageOffsets();
+    const { selectedTeamId, disabled } = this.highlightSettings();
+    return draftStatisticsSectionDefinitions.map((section) => ({
+      ...section,
+      cards: section.cardIds.map((id) => {
+        const allRows = rankedCards.get(id)!;
+        const skip = offsets.get(id)!;
+        const { titleKey, descriptionKey, valueColumnLabelKey } = draftStatisticDefinitions[id];
+        return {
+          id,
+          titleKey,
+          descriptionKey,
+          valueColumnLabelKey,
+          rows: allRows.slice(skip, skip + PAGE_SIZE).map((row): TableCardRow => ({
+            key: `${id}:${row.teamId}`,
+            rank: tableCardRankLabel(this.translate, row),
+            primaryText: row.teamName,
+            value: row.value,
+            emphasized: !disabled && row.teamId === selectedTeamId,
+          })),
+          skip,
+          total: allRows.length,
+        };
+      }),
+    }));
+  });
 
   ngOnInit(): void {
-    this.footerVisibilityCycle = this.footerVisibilityService.currentCycle();
-    this.loading = true;
-    this.apiError = false;
+    const footerVisibilityCycle = this.footerVisibilityService.currentCycle();
 
     if (!isPlatformBrowser(this.platformId)) {
-      this.footerVisibilityService.markReady(this.footerVisibilityCycle);
+      this.footerVisibilityService.markReady(footerVisibilityCycle);
       return;
     }
 
@@ -266,41 +250,19 @@ export class DraftStatisticsComponent implements OnInit {
       .subscribe({
         next: (groups) => {
           this.draftGroups.set(groups);
-          this.loading = false;
-          this.changeDetectorRef.markForCheck();
-          this.footerVisibilityService.markReady(this.footerVisibilityCycle);
+          this.requestStatus.set('loaded');
+          this.footerVisibilityService.markReady(footerVisibilityCycle);
         },
         error: () => {
           this.draftGroups.set([]);
-          this.apiError = true;
-          this.loading = false;
-          this.changeDetectorRef.markForCheck();
-          this.footerVisibilityService.markReady(this.footerVisibilityCycle);
+          this.requestStatus.set('error');
+          this.footerVisibilityService.markReady(footerVisibilityCycle);
         },
       });
   }
 
   scrollToSection(anchorId: string): void {
-    if (!isPlatformBrowser(this.platformId)) {
-      return;
-    }
-
-    const sectionElement = this.document.getElementById(anchorId);
-    if (!sectionElement) {
-      return;
-    }
-
-    const location = this.document.defaultView?.location;
-    if (location) {
-      const nextUrl = `${location.pathname}${location.search}#${anchorId}`;
-      this.document.defaultView?.history.replaceState(null, '', nextUrl);
-    }
-
-    sectionElement.scrollIntoView({
-      block: 'start',
-      inline: 'nearest',
-      behavior: 'smooth',
-    });
+    scrollToSection(this.document, this.platformId, anchorId);
   }
 
   loadPreviousPage(cardId: DraftStatisticsCardId): void {
@@ -311,71 +273,14 @@ export class DraftStatisticsComponent implements OnInit {
     this.updateCardPage(cardId, PAGE_SIZE);
   }
 
-  private createInitialSections(): DraftStatisticsSection[] {
-    return draftStatisticsSectionDefinitions.map((section) => ({
-      ...section,
-      cards: section.cardIds.map((cardId) => this.createInitialCard(cardId)),
-    }));
-  }
-
-  private createInitialCard(cardId: DraftStatisticsCardId): DraftStatisticsCard {
-    const definition = draftStatisticDefinitionsById[cardId];
-
-    return {
-      id: cardId,
-      titleKey: definition.titleKey,
-      descriptionKey: definition.descriptionKey,
-      valueColumnLabelKey: definition.valueColumnLabelKey,
-      allRows: [],
-      rows: [],
-      skip: 0,
-      total: 0,
-    };
-  }
-
-  private buildSections(
-    groups: EntryDraftTeamGroup[],
-    highlightedTeamId: string | null,
-  ): DraftStatisticsSection[] {
-    const cardsById = Object.fromEntries(
-      draftStatisticDefinitions.map((definition) => [
-        definition.id,
-        this.buildCard(groups, definition, highlightedTeamId),
-      ]),
-    ) as Record<DraftStatisticsCardId, DraftStatisticsCard>;
-
-    return draftStatisticsSectionDefinitions.map((section) => ({
-      ...section,
-      cards: section.cardIds.map((cardId) => cardsById[cardId]),
-    }));
-  }
-
-  private buildCard(
-    groups: EntryDraftTeamGroup[],
-    definition: DraftStatisticDefinition,
-    highlightedTeamId: string | null,
-  ): DraftStatisticsCard {
-    const allRows = deriveTiedRanks(
+  private rankRows(groups: EntryDraftTeamGroup[], definition: DraftStatisticDefinition) {
+    return deriveTiedRanks(
       groups
-      .map((group) => this.buildSourceRow(group, definition))
-      .filter((row): row is DraftStatisticSourceRow => row !== null)
-      .sort((left, right) => this.compareRows(left, right, definition.direction)),
+        .map((group) => this.buildSourceRow(group, definition))
+        .filter((row) => row !== null)
+        .sort((left, right) => this.compareRows(left, right, definition.direction)),
       (left, right) => left.rawValue === right.rawValue,
     );
-    const initialSkip = highlightedTeamId === null
-      ? 0
-      : this.getTeamPageSkip(allRows, highlightedTeamId);
-
-    return {
-      id: definition.id,
-      titleKey: definition.titleKey,
-      descriptionKey: definition.descriptionKey,
-      valueColumnLabelKey: definition.valueColumnLabelKey,
-      allRows,
-      rows: this.buildVisibleRows(allRows, initialSkip, highlightedTeamId),
-      skip: initialSkip,
-      total: allRows.length,
-    };
   }
 
   private buildSourceRow(
@@ -389,30 +294,11 @@ export class DraftStatisticsComponent implements OnInit {
     }
 
     return {
-      key: `${definition.id}:${group.team.id}`,
       teamId: group.team.id,
       teamName: group.team.name,
       value: definition.formatValue ? definition.formatValue(rawValue) : rawValue,
       rawValue,
-      displayRank: 0,
-      tieRank: false,
     };
-  }
-
-  private buildVisibleRows(
-    allRows: readonly DraftStatisticSourceRow[],
-    skip: number,
-    highlightedTeamId: string | null,
-  ): TableCardRow[] {
-    return allRows
-      .slice(skip, skip + PAGE_SIZE)
-      .map((row) => ({
-        key: row.key,
-        rank: this.buildRankLabel(row.displayRank, row.tieRank),
-        primaryText: row.teamName,
-        value: row.value,
-        emphasized: row.teamId === highlightedTeamId,
-      }));
   }
 
   private compareRows(
@@ -431,61 +317,13 @@ export class DraftStatisticsComponent implements OnInit {
     return left.teamName.localeCompare(right.teamName, 'fi');
   }
 
-  private getTeamPageSkip(
-    allRows: readonly DraftStatisticSourceRow[],
-    teamId: string,
-  ): number {
-    const teamIndex = allRows.findIndex((row) => row.teamId === teamId);
-
-    if (teamIndex < 0) {
-      return 0;
-    }
-
-    return Math.floor(teamIndex / PAGE_SIZE) * PAGE_SIZE;
-  }
-
   private updateCardPage(cardId: DraftStatisticsCardId, offset: number): void {
-    this.sections = this.sections.map((section) => ({
-      ...section,
-      cards: section.cards.map((card) => {
-        if (card.id !== cardId) {
-          return card;
-        }
-
-        const maxSkip = card.total <= PAGE_SIZE
-          ? 0
-          : Math.floor((card.total - 1) / PAGE_SIZE) * PAGE_SIZE;
-        const nextSkip = Math.min(Math.max(card.skip + offset, 0), maxSkip);
-
-        return {
-          ...card,
-          skip: nextSkip,
-          rows: this.buildVisibleRows(card.allRows, nextSkip, this.highlightedTeamId),
-        };
-      }),
-    }));
-    this.changeDetectorRef.markForCheck();
-  }
-
-  private getEffectiveHighlightedTeamId(
-    groups: readonly EntryDraftTeamGroup[],
-    selectedTeamId: string,
-    disableSelectedTeamHighlight: boolean,
-  ): string | null {
-    if (disableSelectedTeamHighlight) {
-      return null;
-    }
-
-    return groups.some((group) => group.team.id === selectedTeamId) ? selectedTeamId : null;
-  }
-
-  private buildRankLabel(rank: number, tieRank: boolean): TableCardRow['rank'] {
-    return {
-      text: formatTiedRankLabel(rank, tieRank),
-      ariaLabel: this.translate.instant(
-        tieRank ? 'tableCard.tiedRankAriaLabel' : 'tableCard.rankAriaLabel',
-        { rank },
-      ),
-    };
+    const total = this.rankedCards().get(cardId)!.length;
+    const maxSkip = Math.floor(Math.max(total - 1, 0) / PAGE_SIZE) * PAGE_SIZE;
+    this.pageOffsets.update((offsets) => {
+      const skip = offsets.get(cardId)!;
+      const nextSkip = Math.min(Math.max(skip + offset, 0), maxSkip);
+      return new Map(offsets).set(cardId, nextSkip);
+    });
   }
 }

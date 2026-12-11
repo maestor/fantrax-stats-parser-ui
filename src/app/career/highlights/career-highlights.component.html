@@ -47,7 +47,7 @@
             [loading]="card.state.loading"
             [apiError]="card.state.apiError"
             [skip]="card.state.skip"
-            [take]="card.state.take"
+            [take]="pageSize"
             [total]="card.state.total"
             (previousPageRequested)="loadPreviousPage(card.type)"
             (nextPageRequested)="loadNextPage(card.type)"

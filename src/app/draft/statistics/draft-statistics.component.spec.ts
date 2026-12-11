@@ -116,9 +116,6 @@ describe('DraftStatisticsComponent', () => {
       screen.getByRole('heading', { name: 'draft.statistics.cards.playedForDraftingTeamPercent.title' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'draft.statistics.sections.pickVolume.title' })).toBeInTheDocument();
-    expect(fixture.componentInstance.cards.map((card) => card.id)).toEqual([
-      ...DRAFT_STATISTICS_CARD_IDS,
-    ]);
     expect(screen.getAllByRole('table')).toHaveLength(DRAFT_STATISTICS_CARD_IDS.length);
     expect(
       screen.queryByRole('button', { name: /tableCard\.showDetails/ }),
@@ -128,11 +125,8 @@ describe('DraftStatisticsComponent', () => {
       .closest('app-table-card');
     expect(totalPicksCard).not.toBeNull();
 
-    const totalPicksState = fixture.componentInstance.cards.find((card) => card.id === 'total-picks');
-    expect(totalPicksState).toBeDefined();
-
     const totalPicksQueries = within(totalPicksCard as HTMLElement);
-    expect(totalPicksQueries.getByText(totalPicksState!.rows[0].primaryText)).toBeInTheDocument();
+    expect(totalPicksQueries.getByText('Team 1')).toBeInTheDocument();
     expect(totalPicksQueries.getByText('1.')).toBeInTheDocument();
     expect(totalPicksQueries.getAllByText('T2.')).toHaveLength(2);
     expect(totalPicksQueries.queryByText('Team 11')).not.toBeInTheDocument();
@@ -154,13 +148,50 @@ describe('DraftStatisticsComponent', () => {
     }));
 
     await waitForBehaviorAssertion(fixture, () => {
-      const pagedCard = fixture.componentInstance.cards.find((card) => card.id === 'total-picks');
-      expect(pagedCard?.skip).toBe(10);
       expect(totalPicksQueries.getByText('11.')).toBeInTheDocument();
       expect(totalPicksQueries.getByText('Team 11')).toBeInTheDocument();
     });
 
+    expect(totalPicksQueries.getByRole('button', {
+      name: /draft\.statistics\.cards\.totalPicks\.title.*tableCard\.next/,
+    })).toBeDisabled();
+    const previousPage = totalPicksQueries.getByRole('button', {
+      name: /draft\.statistics\.cards\.totalPicks\.title.*tableCard\.previous/,
+    });
+    fireEvent.click(previousPage);
+    expect(await totalPicksQueries.findByText('Team 1')).toBeInTheDocument();
+    expect(previousPage).toBeDisabled();
+
     expect(footerVisibilityService.markReady).toHaveBeenCalledWith(9);
+  });
+
+  it('ties equal raw values and orders tied teams by Finnish name even when displayed values match', async () => {
+    const teams = [
+      { name: 'Ässät', averageDraftPosition: 1.233 },
+      { name: 'Zeta', averageDraftPosition: 1.233 },
+      { name: 'Aalto', averageDraftPosition: 1.234 },
+    ];
+    await renderComponent({
+      apiService: {
+        getEntryDrafts: () => of(teams.map(({ name, averageDraftPosition }, index) => {
+          const group = createEntryDraftGroup(index);
+          return {
+            ...group,
+            team: { ...group.team, name },
+            summary: { ...group.summary, averageDraftPosition },
+          };
+        })),
+      },
+    });
+
+    const averagePosition = within(await screen.findByRole('table', {
+      name: /draft\.statistics\.cards\.averagePosition\.title/,
+    }));
+    const [, first, second, third] = averagePosition.getAllByRole('row');
+    expect(first).toHaveTextContent(/T1\..*Zeta/);
+    expect(second).toHaveTextContent(/T1\..*Ässät/);
+    expect(third).toHaveTextContent(/3\..*Aalto/);
+    expect(averagePosition.getAllByText('1,23')).toHaveLength(3);
   });
 
   it('uses the persisted shared selected team for highlight and paging on initial render', async () => {
@@ -178,11 +209,7 @@ describe('DraftStatisticsComponent', () => {
     expect(totalPicksCard).not.toBeNull();
 
     await waitForBehaviorAssertion(fixture, () => {
-      const cardState = fixture.componentInstance.cards.find((card) => card.id === 'total-picks');
       const highlightedRow = within(totalPicksCard as HTMLElement).getByText('Team 12').closest('tr');
-      expect(fixture.componentInstance.highlightedTeamId).toBe('12');
-      expect(cardState?.skip).toBe(10);
-      expect(cardState?.rows.some((row) => row.primaryText === 'Team 12' && row.rank?.text === '12.' && row.emphasized)).toBe(true);
       expect(highlightedRow).toHaveClass('table-card-row--emphasized');
       expect(within(highlightedRow as HTMLElement).getByText('12.')).toBeInTheDocument();
     });
@@ -197,7 +224,13 @@ describe('DraftStatisticsComponent', () => {
       disableSelectedTeamHighlight: false,
     }));
 
-    const { fixture } = await renderComponent();
+    const { fixture } = await renderComponent({
+      apiService: {
+        getEntryDrafts: () => of(statisticsGroupsFixture.map((group) => group.team.id === '12'
+          ? { ...group, summary: { ...group.summary, averageDraftPosition: null } }
+          : group)),
+      },
+    });
     const settingsService = TestBed.inject(SettingsService);
     const totalPicksCard = await screen
       .findByRole('heading', { name: 'draft.statistics.cards.totalPicks.title' })
@@ -205,28 +238,34 @@ describe('DraftStatisticsComponent', () => {
 
     expect(totalPicksCard).not.toBeNull();
 
+    const averagePosition = within(screen.getByRole('table', {
+      name: /draft\.statistics\.cards\.averagePosition\.title/,
+    }));
+    fireEvent.click(screen.getByRole('button', {
+      name: /draft\.statistics\.cards\.averagePosition\.title.*tableCard\.next/,
+    }));
+    expect(await averagePosition.findByText('Team 11')).toBeInTheDocument();
+    expect(averagePosition.queryByText('Team 12')).not.toBeInTheDocument();
+
     settingsService.setSelectedTeamId('12');
 
     await waitForBehaviorAssertion(fixture, () => {
-      const cardState = fixture.componentInstance.cards.find((card) => card.id === 'total-picks');
       const highlightedRow = within(totalPicksCard as HTMLElement).getByText('Team 12').closest('tr');
       expect(JSON.parse(localStorage.getItem('fantrax.settings') ?? '{}')).toMatchObject({
         selectedTeamId: '12',
       });
-      expect(fixture.componentInstance.highlightedTeamId).toBe('12');
-      expect(cardState?.skip).toBe(10);
       expect(highlightedRow).toHaveClass('table-card-row--emphasized');
       expect(within(highlightedRow as HTMLElement).getByText('12.')).toBeInTheDocument();
+      expect(averagePosition.getByText('Team 1')).toBeInTheDocument();
+      expect(averagePosition.queryByText('Team 11')).not.toBeInTheDocument();
     });
 
     settingsService.setDisableSelectedTeamHighlight(true);
 
     await waitForBehaviorAssertion(fixture, () => {
-      const cardState = fixture.componentInstance.cards.find((card) => card.id === 'total-picks');
-      expect(fixture.componentInstance.highlightedTeamId).toBeNull();
-      expect(cardState?.skip).toBe(0);
-      expect(cardState?.rows.every((row) => !row.emphasized)).toBe(true);
       expect(within(totalPicksCard as HTMLElement).queryByText('Team 12')).not.toBeInTheDocument();
+      expect(within(totalPicksCard as HTMLElement).getByText('Team 1').closest('tr'))
+        .not.toHaveClass('table-card-row--emphasized');
       expect(JSON.parse(localStorage.getItem('fantrax.settings') ?? '{}')).toMatchObject({
         disableSelectedTeamHighlight: true,
       });
@@ -279,7 +318,6 @@ describe('DraftStatisticsComponent', () => {
     response$.complete();
 
     await waitForBehaviorAssertion(fixture, () => {
-      expect(fixture.componentInstance.loading).toBe(false);
       expect(screen.getAllByRole('table')).toHaveLength(DRAFT_STATISTICS_CARD_IDS.length);
     });
     expect(footerVisibilityService.markReady).toHaveBeenCalledWith(9);
@@ -303,7 +341,7 @@ describe('DraftStatisticsComponent', () => {
     const footerVisibilityService = createFooterVisibilityMock();
     const getEntryDrafts = vi.fn(() => throwError(() => new Error('should not run on the server')));
 
-    const { fixture } = await renderComponent({
+    await renderComponent({
       apiService: {
         getEntryDrafts,
       },
@@ -312,8 +350,6 @@ describe('DraftStatisticsComponent', () => {
     });
 
     expect(screen.getAllByRole('progressbar')).toHaveLength(DRAFT_STATISTICS_CARD_IDS.length);
-    expect(fixture.componentInstance.loading).toBe(true);
-    expect(fixture.componentInstance.apiError).toBe(false);
     expect(getEntryDrafts).not.toHaveBeenCalled();
     expect(footerVisibilityService.markReady).toHaveBeenCalledWith(9);
   });

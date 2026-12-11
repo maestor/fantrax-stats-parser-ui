@@ -1,3 +1,6 @@
+import type { TranslateService } from '@ngx-translate/core';
+import type { TableCardRankLabel } from '@shared/table-card/table-card.types';
+
 export type TiedRankInfo = {
   readonly displayRank: number;
   readonly tieRank: boolean;
@@ -25,6 +28,15 @@ export function deriveTiedRanks<T>(
   return rankedEntries;
 }
 
-export function formatTiedRankLabel(rank: number, tieRank: boolean): string {
-  return `${tieRank ? 'T' : ''}${rank}.`;
+export function tableCardRankLabel(
+  translate: TranslateService,
+  { displayRank, tieRank }: TiedRankInfo,
+): TableCardRankLabel {
+  return {
+    text: `${tieRank ? 'T' : ''}${displayRank}.`,
+    ariaLabel: translate.instant(
+      tieRank ? 'tableCard.tiedRankAriaLabel' : 'tableCard.rankAriaLabel',
+      { rank: displayRank },
+    ),
+  };
 }

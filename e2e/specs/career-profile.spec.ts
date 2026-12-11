@@ -5,7 +5,7 @@ import playersFixture from '../fixtures/data/career--players.json';
 
 const inspectTrade = new RegExp(fi('career.profile.inspectTrade'));
 
-test('restores a scrolled virtual list through repeated browser Back and Forward', async ({
+test('restores a scrolled virtual list through repeated browser Back and Forward and saves each list independently', async ({
   page,
 }) => {
   await page.goto('/career/players');
@@ -43,6 +43,25 @@ test('restores a scrolled virtual list through repeated browser Back and Forward
       await expect(page.getByRole('heading', { name: 'Jamie Benn', exact: true })).toBeFocused();
     }
   }
+
+  const goalie = CAREER_PROFILES.find((profile) => profile.kind === 'goalie')!;
+  const goalieTab = page.getByRole('tab', { name: fi('career.tabs.goalies') });
+  const playerTab = page.getByRole('tab', { name: fi('career.tabs.players') });
+  await goalieTab.click();
+  await expect(search).toHaveValue('');
+  await search.fill(goalie.name);
+  await page.getByRole('link', { name: goalie.name, exact: true }).click();
+  await expect(page.getByRole('heading', { name: goalie.name, exact: true })).toBeFocused();
+  await page.goBack();
+  await expect(search).toHaveValue(goalie.name);
+  await playerTab.click();
+  await expect(search).toHaveValue('ja');
+  await expect(row).toBeFocused();
+  await goalieTab.click();
+  await expect(search).toHaveValue(goalie.name);
+  await expect(page.getByRole('row').filter({
+    has: page.getByRole('link', { name: goalie.name, exact: true }),
+  })).toBeFocused();
 });
 
 for (const profile of CAREER_PROFILES) {
@@ -171,9 +190,7 @@ test('career copy icon confirms in a temporary tooltip without moving page conte
   await expect(copyButton).toHaveAccessibleDescription(fi('career.profile.copied'));
   await expect(copyButton).toBeFocused();
   expect((await overview.boundingBox())!.y).toBe(before!.y);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    `http://localhost:4200/career/${profile.list}/${profile.slug}`,
-  );
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
   await expect(tooltip).not.toBeVisible({ timeout: 4000 });
   await copyButton.hover();
   await expect(tooltip).toHaveText(fi('career.profile.copyLink'));

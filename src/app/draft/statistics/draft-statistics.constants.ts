@@ -57,5 +57,3 @@ export const DRAFT_STATISTICS_SECTIONS = [
   readonly descriptionKey: string;
   readonly cardIds: readonly DraftStatisticsCardId[];
 }[];
-
-export type DraftStatisticsSectionId = (typeof DRAFT_STATISTICS_SECTIONS)[number]['id'];
