@@ -33,14 +33,10 @@ export function tableCardRankLabel(
   { displayRank, tieRank }: TiedRankInfo,
 ): TableCardRankLabel {
   return {
-    text: formatTiedRankLabel(displayRank, tieRank),
+    text: `${tieRank ? 'T' : ''}${displayRank}.`,
     ariaLabel: translate.instant(
       tieRank ? 'tableCard.tiedRankAriaLabel' : 'tableCard.rankAriaLabel',
       { rank: displayRank },
     ),
   };
-}
-
-export function formatTiedRankLabel(rank: number, tieRank: boolean): string {
-  return `${tieRank ? 'T' : ''}${rank}.`;
 }
