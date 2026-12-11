@@ -67,5 +67,3 @@ export const CAREER_HIGHLIGHT_SECTIONS = [
   readonly descriptionKey: string;
   readonly cardTypes: readonly CareerHighlightsUiType[];
 }[];
-
-export type CareerHighlightSectionId = (typeof CAREER_HIGHLIGHT_SECTIONS)[number]['id'];

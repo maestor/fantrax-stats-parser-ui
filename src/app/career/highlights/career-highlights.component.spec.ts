@@ -1,4 +1,5 @@
 import { provideRouter } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { TranslateTestingModule } from '@testing/translate-testing';
 import { of, throwError } from 'rxjs';
@@ -94,6 +95,33 @@ describe('CareerHighlightsComponent', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('settles an unrecognized highlight page with no rows and releases the footer', async () => {
+    const getCareerHighlights = vi.fn(() => of({
+      ...mostStanleyCupsHighlightsPage0Fixture,
+      type: 'unrecognized-highlight',
+      total: 0,
+    }));
+    await render(CareerHighlightsComponent, {
+      imports: [TranslateTestingModule],
+      providers: [
+        provideRouter([]),
+        provideDisabledMaterialAnimations(),
+        { provide: ApiService, useValue: { getCareerHighlights } },
+      ],
+    });
+
+    const footer = TestBed.inject(FooterVisibilityService);
+    expect(footer.footerVisible()).toBe(false);
+    FakeIntersectionObserver.instances[0]?.trigger();
+
+    const card = screen.getByRole('heading', {
+      name: 'career.highlights.cards.mostStanleyCups.title',
+    }).closest('mat-card')!;
+    expect(await within(card as HTMLElement).findByText('tableCard.noResults')).toBeInTheDocument();
+    expect(footer.footerVisible()).toBe(true);
+    expect(getCareerHighlights).toHaveBeenCalledExactlyOnceWith('most-stanley-cups', 0, 'all');
   });
 
   it('links skater and goalie highlight names to readable career routes', async () => {
