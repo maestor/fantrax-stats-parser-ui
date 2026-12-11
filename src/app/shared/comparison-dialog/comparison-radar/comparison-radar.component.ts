@@ -1,15 +1,21 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, inject, input, ChangeDetectionStrategy } from '@angular/core';
 import { BaseChartDirective, provideCharts, withDefaultRegisterables } from 'ng2-charts';
-import type { ChartConfiguration, ChartData, TooltipItem } from 'chart.js';
+import type { ChartConfiguration, TooltipItem } from 'chart.js';
 import { TranslateService } from '@ngx-translate/core';
 import { TRANSLATE_IMPORTS } from '@shared/translate/translate-imports';
-import type { Player, Goalie, PlayerScores } from '@services/api.service';
+import type { Player, Goalie } from '@services/api.service';
 import { StatsContext } from '@shared/types/context.types';
 import {
   getChartSeriesColors,
   resolveThemedCssColorVar,
 } from '@shared/utils/chart-theme.utils';
+import {
+  buildRadarChartData,
+  getGoalieRadarMetrics,
+  RadarChartData,
+  SKATER_RADAR_METRICS,
+} from '@shared/utils/radar-chart.utils';
 
 @Component({
   selector: 'app-comparison-radar',
@@ -27,12 +33,12 @@ export class ComparisonRadarComponent implements OnInit {
   readonly playerA = input.required<Player | Goalie>();
   readonly playerB = input.required<Player | Goalie>();
 
-  radarChartData: ChartData<'radar'> = { labels: [], datasets: [] };
+  radarChartData: RadarChartData = { labels: [], datasets: [] };
   radarChartOptions: ChartConfiguration<'radar'>['options'] = {};
 
   ngOnInit(): void {
     this.buildRadarChartOptions();
-    this.buildRadarChartData();
+    this.buildRadarData();
   }
 
   private buildRadarChartOptions(): void {
@@ -101,126 +107,17 @@ export class ComparisonRadarComponent implements OnInit {
     };
   }
 
-  private buildRadarChartData(): void {
-    return this.context() === 'goalie' ? this.buildGoalieRadarData() : this.buildPlayerRadarData();
-  }
-
-  private buildPlayerRadarData(): void {
-    const playerA = this.playerA() as Player;
-    const playerB = this.playerB() as Player;
-
+  private buildRadarData(): void {
+    const playerA = this.playerA();
+    const playerB = this.playerB();
     const scoresA = playerA.scores;
     const scoresB = playerB.scores;
-
     if (!scoresA || !scoresB) return;
 
-    const statKeys: (keyof PlayerScores)[] = [
-      'goals', 'assists', 'points', 'plusMinus', 'penalties',
-      'shots', 'ppp', 'shp', 'hits', 'blocks',
-    ];
-
-    const labels = statKeys.map((key) =>
-      this.translateService.instant(`tableColumn.${key}`),
-    );
-
-    const dataA = statKeys.map((key) => scoresA[key]);
-    const dataB = statKeys.map((key) => scoresB[key]);
-
-    this.radarChartData = {
-      labels,
-      datasets: [
-        (() => {
-          const seriesColors = getChartSeriesColors(this.document, 0);
-          return {
-          label: playerA.name,
-          data: dataA,
-          fill: true,
-          backgroundColor: seriesColors.fillColor,
-          borderColor: seriesColors.lineColor,
-          pointBackgroundColor: seriesColors.pointBackgroundColor,
-          pointBorderColor: seriesColors.pointBorderColor,
-          pointHoverBackgroundColor: seriesColors.pointHoverBackgroundColor,
-          pointHoverBorderColor: seriesColors.pointHoverBorderColor,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          };
-        })(),
-        (() => {
-          const seriesColors = getChartSeriesColors(this.document, 1);
-          return {
-          label: playerB.name,
-          data: dataB,
-          fill: true,
-          backgroundColor: seriesColors.fillColor,
-          borderColor: seriesColors.lineColor,
-          pointBackgroundColor: seriesColors.pointBackgroundColor,
-          pointBorderColor: seriesColors.pointBorderColor,
-          pointHoverBackgroundColor: seriesColors.pointHoverBackgroundColor,
-          pointHoverBorderColor: seriesColors.pointHoverBorderColor,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          };
-        })(),
-      ],
-    };
-  }
-
-  private buildGoalieRadarData(): void {
-    const goalieA = this.playerA() as Goalie;
-    const goalieB = this.playerB() as Goalie;
-
-    if (!goalieA.scores || !goalieB.scores) return;
-
-    // Check if season-specific stats are available
-    const hasExtendedStats = 'gaa' in goalieA.scores;
-
-    const statKeys = hasExtendedStats
-      ? ['wins', 'saves', 'shutouts', 'gaa', 'savePercent']
-      : ['wins', 'saves', 'shutouts'];
-
-    const labels = statKeys.map((key) =>
-      this.translateService.instant(`tableColumn.${key}`),
-    );
-
-    const dataA = statKeys.map((key) => (goalieA.scores as Record<string, number>)[key]);
-    const dataB = statKeys.map((key) => (goalieB.scores as Record<string, number>)[key]);
-
-    this.radarChartData = {
-      labels,
-      datasets: [
-        (() => {
-          const seriesColors = getChartSeriesColors(this.document, 0);
-          return {
-          label: goalieA.name,
-          data: dataA,
-          fill: true,
-          backgroundColor: seriesColors.fillColor,
-          borderColor: seriesColors.lineColor,
-          pointBackgroundColor: seriesColors.pointBackgroundColor,
-          pointBorderColor: seriesColors.pointBorderColor,
-          pointHoverBackgroundColor: seriesColors.pointHoverBackgroundColor,
-          pointHoverBorderColor: seriesColors.pointHoverBorderColor,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          };
-        })(),
-        (() => {
-          const seriesColors = getChartSeriesColors(this.document, 1);
-          return {
-          label: goalieB.name,
-          data: dataB,
-          fill: true,
-          backgroundColor: seriesColors.fillColor,
-          borderColor: seriesColors.lineColor,
-          pointBackgroundColor: seriesColors.pointBackgroundColor,
-          pointBorderColor: seriesColors.pointBorderColor,
-          pointHoverBackgroundColor: seriesColors.pointHoverBackgroundColor,
-          pointHoverBorderColor: seriesColors.pointHoverBorderColor,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          };
-        })(),
-      ],
-    };
+    const metrics = this.context() === 'goalie' ? getGoalieRadarMetrics(scoresA) : SKATER_RADAR_METRICS;
+    this.radarChartData = buildRadarChartData(metrics, [
+      { name: playerA.name, scores: scoresA, colors: getChartSeriesColors(this.document, 0) },
+      { name: playerB.name, scores: scoresB, colors: getChartSeriesColors(this.document, 1) },
+    ], this.translateService);
   }
 }

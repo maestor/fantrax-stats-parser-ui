@@ -20,7 +20,8 @@
     </p>
   } @else {
     <mat-accordion class="leaderboard-finals-accordion" displayMode="flat" multi>
-      @for (entry of finals(); track entry.season) {
+      @for (final of finals(); track final.entry.season) {
+        @let entry = final.entry;
         <mat-expansion-panel class="draft-panel leaderboard-finals-panel" #panel>
           <mat-expansion-panel-header class="draft-panel-header leaderboard-finals-header" draftPanelHeaderNavigation>
             <div class="leaderboard-finals-matchup-line">
@@ -298,107 +299,72 @@
                 </div>
 
                 <div class="leaderboard-finals-comparison-body">
-                  <div class="leaderboard-finals-comparison-group">
-                    <h5 class="leaderboard-finals-subsection-title">
-                      {{ 'leaderboards.finals.skaterTotalsTitle' | translate }}
-                    </h5>
+                  @for (section of final.categorySections; track section.title) {
+                    <div class="leaderboard-finals-comparison-group">
+                      <h5 class="leaderboard-finals-subsection-title">
+                        {{ section.title | translate }}
+                      </h5>
 
-                    <div
-                      class="leaderboard-finals-comparison-team-band leaderboard-finals-comparison-team-band--home"
-                      [class.leaderboard-finals-comparison-team-band--winner]="isWinner(entry, entry.homeTeam.teamId)"
-                      aria-hidden="true">
-                      <span class="leaderboard-finals-team-name--full">
-                        {{ entry.homeTeam.teamName }}
-                      </span>
-                      <span class="leaderboard-finals-team-name--abbr">
-                        {{ entry.homeTeam.teamAbbr }}
-                      </span>
-                    </div>
-
-                    <div class="leaderboard-finals-comparison-grid"
-                      [style.--finals-category-count]="getSkaterCategories(entry).length">
-                      @for (category of getSkaterCategories(entry); track category.statKey) {
-                        <div class="leaderboard-finals-comparison-tile draft-focus-target" tabindex="-1" draftPanelFocusTarget>
-                          <span
-                            class="leaderboard-finals-comparison-value leaderboard-finals-comparison-value--home"
-                            [class.leaderboard-finals-comparison-value--winner]="categoryWonBy(category, entry.homeTeam.teamId)">
-                            {{ getCategoryValue(category, 'home') }}
+                      <div
+                        class="leaderboard-finals-comparison-team-band leaderboard-finals-comparison-team-band--home"
+                        [class.leaderboard-finals-comparison-team-band--winner]="section.showTeamBands && isWinner(entry, entry.homeTeam.teamId)"
+                        [class.leaderboard-finals-comparison-team-band--placeholder]="!section.showTeamBands"
+                        aria-hidden="true">
+                        @if (section.showTeamBands) {
+                          <span class="leaderboard-finals-team-name--full">
+                            {{ entry.homeTeam.teamName }}
                           </span>
-                          <span
-                            class="leaderboard-finals-comparison-label"
-                            [attr.title]="('tableColumn.' + category.statKey) | translate"
-                            [attr.aria-label]="('tableColumn.' + category.statKey) | translate">
-                            <span aria-hidden="true">
-                              {{ ('tableColumnShort.' + category.statKey) | translate }}
+                          <span class="leaderboard-finals-team-name--abbr">
+                            {{ entry.homeTeam.teamAbbr }}
+                          </span>
+                        }
+                      </div>
+
+                      <div class="leaderboard-finals-comparison-grid"
+                        [style.--finals-category-count]="section.categories.length">
+                        @for (category of section.categories; track category.statKey) {
+                          <div class="leaderboard-finals-comparison-tile draft-focus-target" tabindex="-1" draftPanelFocusTarget>
+                            <span
+                              class="leaderboard-finals-comparison-value leaderboard-finals-comparison-value--home"
+                              [class.leaderboard-finals-comparison-value--winner]="categoryWonBy(category, entry.homeTeam.teamId)">
+                              {{ getCategoryValue(category, 'home') }}
                             </span>
-                            <span class="sr-only">
-                              {{ ('tableColumn.' + category.statKey) | translate }}
+                            <span
+                              class="leaderboard-finals-comparison-label"
+                              [attr.title]="('tableColumn.' + category.statKey) | translate"
+                              [attr.aria-label]="('tableColumn.' + category.statKey) | translate">
+                              <span aria-hidden="true">
+                                {{ ('tableColumnShort.' + category.statKey) | translate }}
+                              </span>
+                              <span class="sr-only">
+                                {{ ('tableColumn.' + category.statKey) | translate }}
+                              </span>
                             </span>
-                          </span>
-                          <span
-                            class="leaderboard-finals-comparison-value leaderboard-finals-comparison-value--away"
-                            [class.leaderboard-finals-comparison-value--winner]="categoryWonBy(category, entry.awayTeam.teamId)">
-                            {{ getCategoryValue(category, 'away') }}
-                          </span>
-                        </div>
-                      }
-                    </div>
-
-                    <div
-                      class="leaderboard-finals-comparison-team-band leaderboard-finals-comparison-team-band--away"
-                      [class.leaderboard-finals-comparison-team-band--winner]="isWinner(entry, entry.awayTeam.teamId)"
-                      aria-hidden="true">
-                      <span class="leaderboard-finals-team-name--full">
-                        {{ entry.awayTeam.teamName }}
-                      </span>
-                      <span class="leaderboard-finals-team-name--abbr">
-                        {{ entry.awayTeam.teamAbbr }}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div class="leaderboard-finals-comparison-group">
-                    <h5 class="leaderboard-finals-subsection-title">
-                      {{ 'leaderboards.finals.goalieTotalsTitle' | translate }}
-                    </h5>
-
-                    <div
-                      class="leaderboard-finals-comparison-team-band leaderboard-finals-comparison-team-band--home leaderboard-finals-comparison-team-band--placeholder"
-                      aria-hidden="true"></div>
-
-                    <div class="leaderboard-finals-comparison-grid"
-                      [style.--finals-category-count]="getGoalieCategories(entry).length">
-                      @for (category of getGoalieCategories(entry); track category.statKey) {
-                        <div class="leaderboard-finals-comparison-tile draft-focus-target" tabindex="-1" draftPanelFocusTarget>
-                          <span
-                            class="leaderboard-finals-comparison-value leaderboard-finals-comparison-value--home"
-                            [class.leaderboard-finals-comparison-value--winner]="categoryWonBy(category, entry.homeTeam.teamId)">
-                            {{ getCategoryValue(category, 'home') }}
-                          </span>
-                          <span
-                            class="leaderboard-finals-comparison-label"
-                            [attr.title]="('tableColumn.' + category.statKey) | translate"
-                            [attr.aria-label]="('tableColumn.' + category.statKey) | translate">
-                            <span aria-hidden="true">
-                              {{ ('tableColumnShort.' + category.statKey) | translate }}
+                            <span
+                              class="leaderboard-finals-comparison-value leaderboard-finals-comparison-value--away"
+                              [class.leaderboard-finals-comparison-value--winner]="categoryWonBy(category, entry.awayTeam.teamId)">
+                              {{ getCategoryValue(category, 'away') }}
                             </span>
-                            <span class="sr-only">
-                              {{ ('tableColumn.' + category.statKey) | translate }}
-                            </span>
-                          </span>
-                          <span
-                            class="leaderboard-finals-comparison-value leaderboard-finals-comparison-value--away"
-                            [class.leaderboard-finals-comparison-value--winner]="categoryWonBy(category, entry.awayTeam.teamId)">
-                            {{ getCategoryValue(category, 'away') }}
-                          </span>
-                        </div>
-                      }
-                    </div>
+                          </div>
+                        }
+                      </div>
 
-                    <div
-                      class="leaderboard-finals-comparison-team-band leaderboard-finals-comparison-team-band--away leaderboard-finals-comparison-team-band--placeholder"
-                      aria-hidden="true"></div>
-                  </div>
+                      <div
+                        class="leaderboard-finals-comparison-team-band leaderboard-finals-comparison-team-band--away"
+                        [class.leaderboard-finals-comparison-team-band--winner]="section.showTeamBands && isWinner(entry, entry.awayTeam.teamId)"
+                        [class.leaderboard-finals-comparison-team-band--placeholder]="!section.showTeamBands"
+                        aria-hidden="true">
+                        @if (section.showTeamBands) {
+                          <span class="leaderboard-finals-team-name--full">
+                            {{ entry.awayTeam.teamName }}
+                          </span>
+                          <span class="leaderboard-finals-team-name--abbr">
+                            {{ entry.awayTeam.teamAbbr }}
+                          </span>
+                        }
+                      </div>
+                    </div>
+                  }
                 </div>
               </div>
             </section>

@@ -21,7 +21,6 @@ import type {
   Goalie,
   GoalieSeasonStats,
   Player,
-  PlayerScores,
   PlayerSeasonStats,
 } from '@services/api.service';
 import type { PositionFilter } from '@services/filter.service';
@@ -31,6 +30,12 @@ import {
   getChartSeriesColors,
   resolveThemedCssColorVar,
 } from '@shared/utils/chart-theme.utils';
+import {
+  buildRadarChartData,
+  getGoalieRadarMetrics,
+  RadarChartData,
+  SKATER_RADAR_METRICS,
+} from '@shared/utils/radar-chart.utils';
 
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -103,7 +108,7 @@ export class PlayerCardGraphsComponent implements OnDestroy {
   });
   private readonly chartLabels = computed(() => this.chartYearsRange().map(formatSeasonShort));
   readonly lineChartData = computed(() => this.buildLineChartData());
-  readonly radarChartData = computed(() => this.isGoalie() ? this.buildGoalieRadarData() : this.buildPlayerRadarData());
+  readonly radarChartData = computed(() => this.buildRadarData());
   readonly radarChartOptions = computed(() => this.theme()?.radarOptions);
   readonly lineChartOptions = computed<NonNullable<ChartConfiguration<'line'>['options']>>(() => {
     const options = this.theme()?.lineOptions ?? {};
@@ -317,97 +322,18 @@ export class PlayerCardGraphsComponent implements OnDestroy {
     };
   }
 
-  private buildPlayerRadarData(): ChartData<'radar'> {
-    const player = this.dataInput() as Player;
-
-    const scores = (this.positionFilterInput() !== 'all' && player.scoresByPosition)
-      ? player.scoresByPosition
-      : player.scores;
-
-    const seriesColors = this.theme()?.series[0];
-    if (!scores || !seriesColors) {
+  private buildRadarData(): RadarChartData {
+    const player = this.dataInput();
+    const isGoalie = this.isGoalie();
+    const usePositionScores = !isGoalie && this.positionFilterInput() !== 'all';
+    const scores = (usePositionScores ? player.scoresByPosition : undefined) ?? player.scores;
+    const colors = this.theme()?.series[0];
+    if (!scores || !colors) {
       return { labels: [], datasets: [] };
     }
 
-    const statKeys: (keyof PlayerScores)[] = [
-      'goals',
-      'assists',
-      'points',
-      'plusMinus',
-      'penalties',
-      'shots',
-      'ppp',
-      'shp',
-      'hits',
-      'blocks',
-    ];
-
-    const labels = statKeys.map((key) =>
-      this.translateService.instant(`tableColumn.${key}`),
-    );
-
-    const data = statKeys.map((key) => scores[key]);
-
-    return {
-      labels,
-      datasets: [
-        {
-          label: player.name,
-          data,
-          fill: true,
-          backgroundColor: seriesColors.fillColor,
-          borderColor: seriesColors.lineColor,
-          pointBackgroundColor: seriesColors.pointBackgroundColor,
-          pointBorderColor: seriesColors.pointBorderColor,
-          pointHoverBackgroundColor: seriesColors.pointHoverBackgroundColor,
-          pointHoverBorderColor: seriesColors.pointHoverBorderColor,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-        },
-      ],
-    };
-  }
-
-  private buildGoalieRadarData(): ChartData<'radar'> {
-    const goalie = this.dataInput() as Goalie;
-
-    const seriesColors = this.theme()?.series[0];
-    if (!goalie.scores || !seriesColors) {
-      return { labels: [], datasets: [] };
-    }
-
-    const scores = goalie.scores;
-
-    const hasExtendedStats = 'gaa' in scores;
-
-    const statKeys = hasExtendedStats
-      ? ['wins', 'saves', 'shutouts', 'gaa', 'savePercent']
-      : ['wins', 'saves', 'shutouts'];
-
-    const labels = statKeys.map((key) =>
-      this.translateService.instant(`tableColumn.${key}`),
-    );
-
-    const data = statKeys.map((key) => (scores as Record<string, number>)[key]);
-
-    return {
-      labels,
-      datasets: [
-        {
-          label: goalie.name,
-          data,
-          fill: true,
-          backgroundColor: seriesColors.fillColor,
-          borderColor: seriesColors.lineColor,
-          pointBackgroundColor: seriesColors.pointBackgroundColor,
-          pointBorderColor: seriesColors.pointBorderColor,
-          pointHoverBackgroundColor: seriesColors.pointHoverBackgroundColor,
-          pointHoverBorderColor: seriesColors.pointHoverBorderColor,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-        },
-      ],
-    };
+    const metrics = isGoalie ? getGoalieRadarMetrics(scores) : SKATER_RADAR_METRICS;
+    return buildRadarChartData(metrics, [{ name: player.name, scores, colors }], this.translateService);
   }
 
   private buildLineChartData(): ChartData<'line', (number | null)[]> {

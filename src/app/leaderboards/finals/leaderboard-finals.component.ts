@@ -8,6 +8,7 @@ import {
   PLATFORM_ID,
   computed,
   inject,
+  signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatExpansionModule } from '@angular/material/expansion';
@@ -84,14 +85,29 @@ export class LeaderboardFinalsComponent implements OnInit {
   private readonly settingsService = inject(SettingsService);
 
   private footerVisibilityCycle = 0;
+  private readonly entries = signal<FinalsLeaderboardEntry[]>([]);
 
   readonly selectedTeamId = this.settingsService.selectedTeamIdSignal;
   readonly disableSelectedTeamHighlight = this.settingsService.disableSelectedTeamHighlightSignal;
-  readonly finals = computed(() => (
-    [...this.entries].sort((a, b) => b.season - a.season)
-  ));
+  readonly finals = computed(() => [...this.entries()]
+    .sort((a, b) => b.season - a.season)
+    .map((entry) => ({
+      entry,
+      categorySections: [
+        {
+          title: 'leaderboards.finals.skaterTotalsTitle',
+          showTeamBands: true,
+          categories: entry.categories.filter(({ statKey }) => SKATER_CATEGORY_KEYS.includes(statKey)),
+        },
+        {
+          title: 'leaderboards.finals.goalieTotalsTitle',
+          showTeamBands: false,
+          categories: entry.categories.filter(({ statKey }) => GOALIE_CATEGORY_KEYS.includes(statKey)),
+        },
+      ],
+    })),
+  );
 
-  entries: FinalsLeaderboardEntry[] = [];
   loading = true;
   apiError = false;
 
@@ -109,13 +125,13 @@ export class LeaderboardFinalsComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (entries) => {
-          this.entries = entries;
+          this.entries.set(entries);
           this.loading = false;
           this.changeDetectorRef.markForCheck();
           this.footerVisibilityService.markReady(this.footerVisibilityCycle);
         },
         error: () => {
-          this.entries = [];
+          this.entries.set([]);
           this.loading = false;
           this.apiError = true;
           this.changeDetectorRef.markForCheck();
@@ -181,14 +197,6 @@ export class LeaderboardFinalsComponent implements OnInit {
 
   getLoserTeam(entry: FinalsLeaderboardEntry): FinalsLeaderboardTeam {
     return entry.homeTeam.teamId === entry.winnerTeamId ? entry.awayTeam : entry.homeTeam;
-  }
-
-  getSkaterCategories(entry: FinalsLeaderboardEntry): FinalsLeaderboardCategory[] {
-    return entry.categories.filter((category) => SKATER_CATEGORY_KEYS.includes(category.statKey));
-  }
-
-  getGoalieCategories(entry: FinalsLeaderboardEntry): FinalsLeaderboardCategory[] {
-    return entry.categories.filter((category) => GOALIE_CATEGORY_KEYS.includes(category.statKey));
   }
 
   getFactorKeys(): FinalsFactorKey[] {
