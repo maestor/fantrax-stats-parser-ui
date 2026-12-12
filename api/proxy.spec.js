@@ -60,6 +60,7 @@ describe('Vercel proxy handler', () => {
     process.env.RATE_LIMIT_MAX = '20';
     process.env.RATE_LIMIT_WINDOW_SEC = '60';
     vi.restoreAllMocks();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn());
   });
 
