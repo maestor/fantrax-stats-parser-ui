@@ -74,6 +74,47 @@ describe('Vercel proxy handler', () => {
     vi.restoreAllMocks();
   });
 
+  it.each([200, 304])('revalidates stats with server credentials and returns %i', async (status) => {
+    const upstream = new Response(status === 304 ? null : '[]', {
+      status,
+      headers: { etag: '"stats"', 'x-stats-data-source': 'snapshot', 'cache-control': 'public, s-maxage=31536000' },
+    });
+    const read = vi.spyOn(upstream, 'arrayBuffer');
+    fetch.mockResolvedValue(upstream);
+    const req = createRequest({
+      url: '/api/proxy?path=players/combined/regular&startFrom=2024',
+      headers: { origin: 'https://ffhl-stats.vercel.app', 'if-none-match': 'W/"stats"', 'x-api-key': 'client' },
+    });
+    const res = createResponse();
+    await handler(req, res);
+    expect(fetch.mock.calls[0][1].headers).toEqual({ 'if-none-match': 'W/"stats"', 'x-api-key': 'server-secret' });
+    expect(res.statusCode).toBe(status);
+    expect(res.getHeader('etag')).toBe('"stats"');
+    expect(res.getHeader('x-stats-data-source')).toBe('snapshot');
+    expect(res.getHeader('cache-control')).toBe('private, no-cache');
+    expect(res.getHeader('vary')).toBe('Origin');
+    expect(res.body.toString()).toBe(status === 304 ? '' : '[]');
+    expect(read).toHaveBeenCalledTimes(status === 304 ? 0 : 1);
+  });
+
+  it('handles stats without validators and preserves upstream errors', async () => {
+    const req = createRequest({
+      url: '/api/proxy?path=goalies/season/both/2024',
+      headers: { referer: 'https://ffhl-stats.vercel.app/' },
+    });
+    for (const status of [200, 400]) {
+      fetch.mockResolvedValue(new Response('[]', { status, headers: {
+        'cache-control': status === 200 ? 'public, s-maxage=31536000' : 'private, no-store',
+      } }));
+      const res = createResponse();
+      await handler(req, res);
+      expect(res.statusCode).toBe(status);
+      expect(res.getHeader('cache-control')).toBe(status === 200 ? 'private, no-cache' : 'private, no-store');
+      expect(res.getHeader('etag')).toBeUndefined();
+      expect(res.body.toString()).toBe('[]');
+    }
+  });
+
   it('forwards allowlisted read endpoints with the server API key only', async () => {
     fetch.mockResolvedValue(
       new Response(JSON.stringify([{ id: '1', name: 'Colorado Avalanche' }]), {

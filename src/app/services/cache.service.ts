@@ -15,7 +15,7 @@ export class CacheService {
     const cached = this.cache.get(key);
     if (!cached) return null;
 
-    if (Date.now() > cached.expiry) {
+    if (Date.now() >= cached.expiry) {
       this.cache.delete(key);
       return null;
     }

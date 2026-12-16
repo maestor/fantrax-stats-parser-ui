@@ -32,6 +32,16 @@
   ],
   "dataGroups": [
     {
+      "name": "stats",
+      "urls": ["/api/players/**", "/api/goalies/**"],
+      "cacheConfig": {
+        "strategy": "freshness",
+        "maxSize": 50,
+        "maxAge": "30s",
+        "timeout": "10s"
+      }
+    },
+    {
       "name": "api",
       "urls": ["/api/**"],
       "cacheConfig": {
