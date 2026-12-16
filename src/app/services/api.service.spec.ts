@@ -27,6 +27,25 @@ describe('ApiService', () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    ['players/combined/regular', () => service.getPlayerData({})],
+    ['goalies/season/both/2024', () => service.getGoalieData({ reportType: 'both', season: 2024 })],
+    ['players/combined/regular?teamId=2&startFrom=2023', () => service.getPlayerData({ teamId: '2', startFrom: 2023 })],
+  ] as const)('refreshes %s on demand and shares the refresh', async (path, load) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0);
+    const url = `http://localhost:3000/${path}`;
+    const first = firstValueFrom<unknown>(load());
+    httpMock.expectOne(url).flush([{ games: 1 }]);
+    await expect(first).resolves.toEqual([{ games: 1 }]);
+    now.mockReturnValue(29_999);
+    await expect(firstValueFrom<unknown>(load())).resolves.toEqual([{ games: 1 }]);
+    now.mockReturnValue(30_000);
+    httpMock.expectNone(url);
+    const refresh = [firstValueFrom<unknown>(load()), firstValueFrom<unknown>(load())];
+    httpMock.expectOne(url).flush([{ games: 2 }]);
+    await expect(Promise.all(refresh)).resolves.toEqual([[{ games: 2 }], [{ games: 2 }]]);
+  });
+
   it('requests teams from the teams endpoint', async () => {
     const responsePromise = firstValueFrom(service.getTeams());
 

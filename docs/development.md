@@ -61,6 +61,10 @@ The sibling API's `openapi.yaml` owns the contract. `npm run generate:types` use
 
 ## PWA
 
+Deploy the [API snapshot reader](../../node-fantrax-stats-parser/docs/snapshots.md#stats-publication-and-recovery) first. Purge any old long-lived proxy cache entries at cutover. The proxy uses private, revalidation-required caching for successful stats responses. It forwards If-None-Match, ETag and x-stats-data-source. A matching validator returns an empty 304 and the browser supplies the cached body. An older upstream without validators still returns a normal body.
+
+The first network-first data group limits player and goalie fallback to 30 seconds when the network fails or takes over ten seconds. Other API paths keep their existing fallback. See [stats freshness](services.md#stats-freshness) for application caching.
+
 The service worker registers only in production. Manifest/icons: `public/manifest.webmanifest`, `public/icons/`; caching: `ngsw-config.json`.
 
 ```sh

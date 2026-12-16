@@ -119,7 +119,8 @@ function applyCors(req, res, allowedOrigins) {
     res.setHeader('vary', 'Origin');
   }
   res.setHeader('access-control-allow-methods', ALLOWED_METHODS.join(','));
-  res.setHeader('access-control-allow-headers', 'content-type');
+  res.setHeader('access-control-allow-headers', 'content-type, if-none-match');
+  res.setHeader('access-control-expose-headers', 'etag, x-stats-data-source');
   res.setHeader('access-control-max-age', '86400');
 }
 
@@ -316,6 +317,9 @@ async function handler(req, res) {
     const accept = normalizeHeader(req.headers['accept']);
     if (accept) headers['accept'] = accept;
 
+    const validator = normalizeHeader(req.headers['if-none-match']);
+    if (validator) headers['if-none-match'] = validator;
+
     const init = { method, headers };
 
     let upstream;
@@ -337,7 +341,23 @@ async function handler(req, res) {
     if (ct) res.setHeader('content-type', ct);
 
     const cc = upstream.headers.get('cache-control');
-    if (cc) res.setHeader('cache-control', cc);
+    const success = upstream.status === 200 || upstream.status === 304;
+    if (success && /^(players|goalies)\//.test(path)) {
+      // Keep revalidation in the browser so shared caches cannot bypass proxy checks.
+      res.setHeader('cache-control', 'private, no-cache');
+    } else if (cc) {
+      res.setHeader('cache-control', cc);
+    }
+    if (success) {
+      for (const name of ['etag', 'x-stats-data-source']) {
+        const value = upstream.headers.get(name);
+        if (value) res.setHeader(name, value);
+      }
+    }
+    if (upstream.status === 304) {
+      res.end();
+      return;
+    }
 
     const data = Buffer.from(await upstream.arrayBuffer());
     res.end(data);

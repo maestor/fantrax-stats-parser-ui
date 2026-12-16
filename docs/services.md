@@ -5,7 +5,7 @@ Source: [src/app/services](../src/app/services). Read actual signatures and adja
 | Service | Responsibility and constraints |
 | --- | --- |
 | `ApiService` | Typed HTTP, cache keys, in-flight deduplication, and error propagation; skips live HTTP during prerendering |
-| `CacheService` | In-memory Map, expiration only; default TTL 300,000 ms, no size/LRU eviction; callers own keys |
+| `CacheService` | In-memory Map with a five-minute default and a 30-second TTL for player and goalie stats. Entries expire on access |
 | `StatsService` | Converts fetched counting totals to per-game values (two decimals), preserves fixed fields, uses `scoreAdjustedByGames` as per-game score |
 | `SettingsService` | Field-validated preferences in `localStorage` key `fantrax.settings`; ignores storage failures |
 | `TeamService` | Selected-team state shared across routes and persisted through settings |
@@ -16,6 +16,10 @@ Source: [src/app/services](../src/app/services). Read actual signatures and adja
 | `FooterVisibilityService` | Navigation-cycle-aware readiness for deferred footer |
 | `SeoService` / `ServerTranslateLoader` | Browser metadata and bundled prerender translations; see [development](development.md#seo-and-prerendering) |
 | `PwaUpdateService` / `ViewportService` | Service-worker update and viewport/platform boundaries |
+
+## Stats freshness
+
+Player and goalie requests share in-flight work by path and sorted query. The next request after expiry lets the browser revalidate the exact URL. No polling runs while a view stays open. With the [API defaults](../../node-fantrax-stats-parser/docs/snapshots.md#stats-publication-and-recovery), allow up to two minutes after publication for combined stats and one minute after a DB update for season or custom-window stats, assuming a responsive network. The [production proxy and service worker](development.md#pwa) handle HTTP validation and temporary network failures.
 
 ## Persistence and filters
 

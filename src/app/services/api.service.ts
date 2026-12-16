@@ -148,6 +148,7 @@ export class ApiService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly API_URL = environment.apiUrl;
 
+  private readonly statsTtlMs = 30_000;
   private readonly inFlightRequests = new Map<string, Observable<unknown>>();
 
   // Fetching available teams
@@ -213,6 +214,7 @@ export class ApiService {
     return this.handleRequest<Player[]>(
       path,
       this.queryParams(normalizedTeamId, startFromForRequest),
+      this.statsTtlMs,
     );
   }
 
@@ -228,6 +230,7 @@ export class ApiService {
     return this.handleRequest<Goalie[]>(
       path,
       this.queryParams(normalizedTeamId, startFromForRequest),
+      this.statsTtlMs,
     );
   }
 
@@ -285,6 +288,7 @@ export class ApiService {
   private handleRequest<T>(
     path: string,
     queryParams?: Record<string, string>,
+    ttlMs?: number,
   ): Observable<T> {
     if (!isPlatformBrowser(this.platformId)) {
       return throwError(() => new Error("Server prerender skips API requests."));
@@ -304,7 +308,7 @@ export class ApiService {
     const request$ = this.http
       .get<T>(`${this.API_URL}/${path}`, { params })
       .pipe(
-        tap((data) => this.cacheService.set(requestKey, data)),
+        tap((data) => this.cacheService.set(requestKey, data, ttlMs)),
         catchError(this.handleError),
         finalize(() => this.inFlightRequests.delete(requestKey)),
         shareReplay({ bufferSize: 1, refCount: false }),
